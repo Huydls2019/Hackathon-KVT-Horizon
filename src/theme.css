@@ -1,0 +1,57 @@
+:root {
+  color-scheme: light;
+  --paper: #eaf3ee;
+  --surface: #f9fcfa;
+  --wash: #dcebe3;
+  --line: #c2d6cb;
+  --grid-line: rgb(15 42 28 / .07);
+  --grid-sub: rgb(15 42 28 / .035);
+  --ink: #0f1c15;
+  --muted: #3b5246;
+  --pine: #123d28;
+  --pine-hover: #0b291b;
+  --pine-text: #f9fcfa;
+  --sage: #16613e;
+  --sage-soft: #d3ece0;
+  --ochre: #cc8b10;
+  --ochre-ink: #5c3c02;
+  --ochre-soft: #f7ebd2;
+  --terracotta: #c24129;
+  --terra-ink: #7d2211;
+  --terra-soft: #faeae6;
+  --img-outline: oklch(0 0 0 / .1);
+  --shadow: 0 6px 16px rgb(20 22 20 / .08);
+  --font-display: "Bricolage Grotesque", sans-serif;
+  --font-editorial: "Newsreader", Georgia, serif;
+  --font-body: "DM Sans", system-ui, sans-serif;
+  --font-metric: var(--font-body);
+  --ease: cubic-bezier(.23, 1, .32, 1);
+  --ease-out: cubic-bezier(.23, 1, .32, 1);
+  --ease-in-out: cubic-bezier(.77, 0, .175, 1);
+  --radius: 12px;
+  --header-height: 68px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #101316;
+  --surface: #191d21;
+  --wash: #22282e;
+  --line: #333a41;
+  --grid-line: rgb(242 242 238 / .065);
+  --grid-sub: rgb(242 242 238 / .028);
+  --ink: #eef1f3;
+  --muted: #aeb8c1;
+  --pine: #eef1f3;
+  --pine-hover: #ffffff;
+  --pine-text: #101316;
+  --sage: #85cbb9;
+  --sage-soft: #203933;
+  --ochre: #d9ac66;
+  --ochre-ink: #f0c486;
+  --ochre-soft: #382e21;
+  --terracotta: #d17f6c;
+  --terra-ink: #f1a48e;
+  --terra-soft: #3d2926;
+  --img-outline: oklch(1 0 0 / .12);
+  --shadow: 0 6px 16px rgb(0 0 0 / .36);
+}

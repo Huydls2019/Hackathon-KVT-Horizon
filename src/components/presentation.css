@@ -1,0 +1,28 @@
+.demo-controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+}
+.demo-controls .button { min-height: 32px; padding: 4px 10px; font-size: 11px; white-space: nowrap; }
+.demo-controls .icon-button { width: 32px; height: 32px; }
+.demo-progress-line {
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--wash);
+  pointer-events: none;
+}
+.demo-progress-line i {
+  display: block;
+  height: 100%;
+  background: var(--pine);
+  transform-origin: left center;
+}
+.presentation-mode .header-inner { min-height: 48px; padding-block: 4px; }
+.presentation-mode .main-shell { padding-top: 12px; }
+.presentation-mode .app-footer, .presentation-mode .reset-button { display: none; }
+.demo-route-status { display: inline-flex; align-items: center; gap: 6px; color: var(--pine); white-space: nowrap; font-size: 12px; font-weight: 700; }
+@media (prefers-reduced-motion: reduce) {
+  .demo-progress-line i { display: none; }
+}

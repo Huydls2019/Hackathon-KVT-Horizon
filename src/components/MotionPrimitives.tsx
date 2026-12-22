@@ -1,0 +1,82 @@
+import { AnimatePresence, motion, useInView, useMotionValue, useReducedMotion, useSpring, useTransform } from 'framer-motion';
+import type { HTMLMotionProps } from 'framer-motion';
+import { Check, CircleAlert, X } from 'lucide-react';
+import { useEffect, useMemo, useRef } from 'react';
+import { uiEase, uiSpring } from './motionStyle';
+
+interface CounterProps {
+  value: number;
+  decimals?: number;
+  prefix?: string;
+  suffix?: string;
+  className?: string;
+  locale?: string;
+}
+
+export function AnimatedCounter({ value, decimals = 0, prefix = '', suffix = '', className = '', locale = 'en-US' }: CounterProps) {
+  const node = useRef<HTMLSpanElement>(null);
+  const inView = useInView(node, { once: true, amount: 0.3 });
+  const reduced = useReducedMotion();
+  const spring = useSpring(0, uiSpring);
+  const formatter = useMemo(() => new Intl.NumberFormat(locale, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }), [locale, decimals]);
+  const displayed = useTransform(spring, number => `${prefix}${formatter.format(number)}${suffix}`);
+  const finalValue = `${prefix}${formatter.format(value)}${suffix}`;
+
+  useEffect(() => {
+    if (reduced) spring.jump(value);
+    else if (inView) spring.set(value);
+  }, [inView, reduced, spring, value]);
+
+  return <span ref={node} className={`kvt-metric ${className}`}>
+    <span className="sr-only">{finalValue}</span>
+    {reduced ? <span aria-hidden="true">{finalValue}</span> : <motion.span aria-hidden="true">{displayed}</motion.span>}
+  </span>;
+}
+
+interface ToastProps {
+  message?: string;
+  onDismiss: () => void;
+  duration?: number;
+  notificationKind?: 'success' | 'error';
+}
+
+export function Toast({ message, onDismiss, duration = 2500, notificationKind = 'success' }: ToastProps) {
+  const reduced = useReducedMotion();
+  const dismiss = useRef(onDismiss);
+  useEffect(() => { dismiss.current = onDismiss; }, [onDismiss]);
+  useEffect(() => {
+    if (!message) return;
+    const timer = window.setTimeout(() => dismiss.current(), duration);
+    return () => window.clearTimeout(timer);
+  }, [duration, message]);
+  const Icon = notificationKind === 'error' ? CircleAlert : Check;
+  return <AnimatePresence>
+    {message && <motion.div key={message} className={`kvt-toast ${notificationKind}`} style={{ transformOrigin: 'bottom right' }} initial={reduced ? false : { opacity: 0, y: 12, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={reduced ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.98, transition: { duration: 0.15, ease: uiEase } }} transition={{ duration: reduced ? 0 : 0.22, ease: uiEase }}>
+      <Icon size={19} aria-hidden="true" /><span role={notificationKind === 'error' ? 'alert' : 'status'}>{message}</span>
+      <button type="button" onClick={onDismiss} aria-label="Dismiss notification"><X size={17} /></button>
+    </motion.div>}
+  </AnimatePresence>;
+}
+
+type GlowButtonProps = HTMLMotionProps<'button'> & { variant?: 'primary' | 'secondary' };
+
+export function GlowButton({ variant = 'primary', className = '', type = 'button', children, ...props }: GlowButtonProps) {
+  const reduced = useReducedMotion();
+  const targetX = useMotionValue(0);
+  const targetY = useMotionValue(0);
+  const x = useSpring(targetX, uiSpring);
+  const y = useSpring(targetY, uiSpring);
+  return <motion.button type={type} className={`glow-button ${variant} ${className}`} whileTap={reduced || props.disabled ? undefined : { scale: .97 }}
+    {...props} onPointerMove={event => {
+      if (!reduced && !props.disabled && event.pointerType === 'mouse') {
+        const rect = event.currentTarget.getBoundingClientRect();
+        targetX.set(8 * ((event.clientX - rect.left) / rect.width - .5));
+        targetY.set(8 * ((event.clientY - rect.top) / rect.height - .5));
+      }
+      props.onPointerMove?.(event);
+    }} onPointerLeave={event => {
+      targetX.set(0);
+      targetY.set(0);
+      props.onPointerLeave?.(event);
+    }}><motion.span className="magnetic-content" style={reduced ? undefined : { x, y }}>{children}</motion.span></motion.button>;
+}
