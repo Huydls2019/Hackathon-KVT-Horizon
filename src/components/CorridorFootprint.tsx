@@ -4,9 +4,7 @@ import {
     LayoutGroup,
     motion,
     useInView,
-    useReducedMotion,
-    useScroll,
-    useTransform
+    useReducedMotion
 } from 'framer-motion';
 import {
     Activity
@@ -31,13 +29,6 @@ export function CorridorFootprint({ corridor, onCorridor }: FootprintProps) {
   const selected = CORRIDORS[corridor];
   const hasReturnBaseline = selected.route.backhauls.some(lane => lane.emptyRatePercent !== undefined);
   const dieselReduction = (1 - ENERGY_MODEL.optimizedDieselLph / ENERGY_MODEL.baselineDieselLph) * 100;
-
-  const { scrollYProgress } = useScroll({
-    target: sectionRef,
-    offset: ['start end', 'end start'],
-  });
-  const scrollSweep = useTransform(scrollYProgress, [0, 1], [0.28, 1]);
-  const scrollShift = useTransform(scrollYProgress, [0, 1], [-8, 8]);
 
   const [autoHour, setAutoHour] = useState(12);
   const [scrubHour, setScrubHour] = useState<number | null>(null);
@@ -123,12 +114,12 @@ export function CorridorFootprint({ corridor, onCorridor }: FootprintProps) {
           }}
         >
           <span className="metric-col-rail" aria-hidden="true" />
-          <motion.strong style={reduced ? undefined : { x: scrollShift }}>
+          <strong>
             <AnimatedCounter
               value={selected.averageCarbonGrams}
               decimals={Number.isInteger(selected.averageCarbonGrams) ? 0 : 1}
             />
-          </motion.strong>
+          </strong>
           <h3>Grid carbon</h3>
           <p className="kvt-metric">g CO₂/kWh · {point.label}</p>
           <div className="footprint-wave-box" aria-hidden="true">
@@ -208,9 +199,9 @@ export function CorridorFootprint({ corridor, onCorridor }: FootprintProps) {
               />
             </svg>
             <div className="conduit-meter-track">
-              <motion.span
+              <span
                 className="conduit-meter-fill"
-                style={reduced ? { scaleX: 0.82 } : { scaleX: scrollSweep }}
+                style={{ transform: 'scaleX(0.84)' }}
               />
             </div>
           </div>

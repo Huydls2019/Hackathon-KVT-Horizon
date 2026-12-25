@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useReducedMotion } from 'framer-motion';
 
 const CYCLE_SEC = 3.0;
-const BASE_SCALE = 0.35;
+const BASE_SCALE = 0.22;
 
 /**
  * Full-viewport ambient atmospheric wash + 3-second diagonal emerald/solar sweep glow.
@@ -167,7 +167,7 @@ export function AmbientLightCanvas() {
     }
 
     function loop(now: number) {
-      if (!document.hidden && now - lastDrawMs >= 32) {
+      if (!document.hidden && now - lastDrawMs >= 50) {
         lastDrawMs = now;
         drawFrame(now);
       }

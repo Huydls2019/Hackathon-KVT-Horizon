@@ -25,11 +25,10 @@ import {
 import type { CorridorId, PhotoReference } from '../types/kvt';
 import { ColdChainScene } from './scenes/ColdChainScene';
 import type { ColdChainSceneKind } from './scenes/ColdChainScene';
-import { uiEase } from './motionStyle';
+import { uiEase, uiEaseDrawer } from './motionStyle';
 
 type Corridor = (typeof CORRIDORS)[CorridorId];
 
-const drawerEnterEase = [0.32, 0.72, 0, 1] as const;
 const stageStory = [
   {
     title: 'Morning delivery',
@@ -296,10 +295,10 @@ export function DailyOperations({ corridor }: { corridor: Corridor }) {
                 key={stageIndex}
                 custom={direction}
                 className="flow-card"
-                initial={skipMotion ? false : { opacity: 0, x: direction * 28, filter: 'blur(3px)' }}
-                animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
-                exit={skipMotion ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0, x: direction * -24, filter: 'blur(3px)', transition: { duration: 0.16, ease: uiEase } }}
-                transition={{ duration: skipMotion ? 0 : 0.24, ease: uiEase }}
+                initial={skipMotion ? false : { opacity: 0, x: direction * 20 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={skipMotion ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0, x: direction * -16, transition: { duration: 0.14, ease: uiEase } }}
+                transition={{ duration: skipMotion ? 0 : 0.2, ease: uiEase }}
               >
                 <div className="flow-copy">
                   <div>
@@ -368,15 +367,13 @@ export function DailyOperations({ corridor }: { corridor: Corridor }) {
                   initial={
                     reduced
                       ? false
-                      : { x: 34, opacity: 0, scale: 0.96, filter: 'blur(6px)' }
+                      : { x: 28, opacity: 0, scale: 0.97 }
                   }
                   animate={{
                     x: 0,
                     opacity: 1,
                     scale: 1,
-                    filter: 'blur(0px)',
-                    transition: { duration: reduced ? 0 : 0.3, ease: drawerEnterEase },
-                    transitionEnd: { filter: 'none' },
+                    transition: { duration: reduced ? 0 : 0.26, ease: uiEaseDrawer },
                   }}
                   exit={
                     reduced
@@ -454,13 +451,13 @@ export function DailyOperations({ corridor }: { corridor: Corridor }) {
                           initial={
                             skipMotion
                               ? false
-                              : { x: direction * 64, opacity: 0, scale: 0.97, filter: 'blur(4px)' }
+                              : { x: direction * 48, opacity: 0, scale: 0.98 }
                           }
-                          animate={{ x: 0, opacity: 1, scale: 1, filter: 'blur(0px)' }}
+                          animate={{ x: 0, opacity: 1, scale: 1 }}
                           exit={
                             skipMotion
                               ? { opacity: 0, transition: { duration: 0 } }
-                              : { x: direction * -54, opacity: 0, scale: 0.98, filter: 'blur(4px)', transition: { duration: 0.16, ease: uiEase } }
+                              : { x: direction * -40, opacity: 0, scale: 0.98, transition: { duration: 0.14, ease: uiEase } }
                           }
                           transition={{ duration: skipMotion ? 0 : 0.24, ease: uiEase }}
                         >

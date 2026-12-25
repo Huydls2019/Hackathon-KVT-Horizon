@@ -1,7 +1,7 @@
 import { AnimatePresence, motion, useInView, useMotionValue, useReducedMotion, useSpring, useTransform } from 'framer-motion';
 import type { HTMLMotionProps } from 'framer-motion';
 import { Check, CircleAlert, X } from 'lucide-react';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { uiEase, uiSpring } from './motionStyle';
 
 interface CounterProps {
@@ -43,18 +43,53 @@ interface ToastProps {
 export function Toast({ message, onDismiss, duration = 2500, notificationKind = 'success' }: ToastProps) {
   const reduced = useReducedMotion();
   const dismiss = useRef(onDismiss);
+  const remainingRef = useRef(duration);
+  const startTimeRef = useRef(0);
+  const [hovered, setHovered] = useState(false);
+  const [hidden, setHidden] = useState(() => (typeof document !== 'undefined' ? document.hidden : false));
+
   useEffect(() => { dismiss.current = onDismiss; }, [onDismiss]);
+
   useEffect(() => {
-    if (!message) return;
-    const timer = window.setTimeout(() => dismiss.current(), duration);
-    return () => window.clearTimeout(timer);
+    remainingRef.current = duration;
   }, [duration, message]);
+
+  useEffect(() => {
+    const onVisibility = () => setHidden(document.hidden);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
+
+  useEffect(() => {
+    if (!message || hovered || hidden) return;
+    startTimeRef.current = performance.now();
+    const timer = window.setTimeout(() => dismiss.current(), Math.max(0, remainingRef.current));
+    return () => {
+      window.clearTimeout(timer);
+      const elapsed = performance.now() - startTimeRef.current;
+      remainingRef.current = Math.max(0, remainingRef.current - elapsed);
+    };
+  }, [hidden, hovered, message]);
+
   const Icon = notificationKind === 'error' ? CircleAlert : Check;
   return <AnimatePresence>
-    {message && <motion.div key={message} className={`kvt-toast ${notificationKind}`} style={{ transformOrigin: 'bottom right' }} initial={reduced ? false : { opacity: 0, y: 12, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={reduced ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.98, transition: { duration: 0.15, ease: uiEase } }} transition={{ duration: reduced ? 0 : 0.22, ease: uiEase }}>
-      <Icon size={19} aria-hidden="true" /><span role={notificationKind === 'error' ? 'alert' : 'status'}>{message}</span>
-      <button type="button" onClick={onDismiss} aria-label="Dismiss notification"><X size={17} /></button>
-    </motion.div>}
+    {message && (
+      <motion.div
+        key={message}
+        className={`kvt-toast ${notificationKind}`}
+        style={{ transformOrigin: 'bottom right' }}
+        onPointerEnter={() => setHovered(true)}
+        onPointerLeave={() => setHovered(false)}
+        initial={reduced ? false : { opacity: 0, y: 12, scale: 0.96 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={reduced ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.97, transition: { duration: 0.14, ease: uiEase } }}
+        transition={{ duration: reduced ? 0 : 0.22, ease: uiEase }}
+      >
+        <Icon size={18} aria-hidden="true" />
+        <span role={notificationKind === 'error' ? 'alert' : 'status'}>{message}</span>
+        <button type="button" onClick={onDismiss} aria-label="Dismiss notification"><X size={16} /></button>
+      </motion.div>
+    )}
   </AnimatePresence>;
 }
 

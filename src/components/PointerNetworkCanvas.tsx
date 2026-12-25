@@ -236,6 +236,8 @@ export function PointerNetworkCanvas({
     let height = 0;
     let dpr = 1;
     let frame = 0;
+    let cachedRect: DOMRect | null = null;
+    const hitCoords: Array<{ x: number; y: number }> = anchors.map(() => ({ x: -9999, y: -9999 }));
     const pointer = { x: -999, y: -999, vx: 0, vy: 0, active: false };
     const particles: Particle[] = [];
 
@@ -257,13 +259,25 @@ export function PointerNetworkCanvas({
     function syncHitHandle(idx: number, node: IconNode) {
       const btn = hitRefs.current[idx];
       if (!btn) return;
+      const prev = hitCoords[idx];
+      if (prev && Math.abs(node.x - prev.x) < 0.5 && Math.abs(node.y - prev.y) < 0.5) return;
+      if (prev) {
+        prev.x = node.x;
+        prev.y = node.y;
+      }
       btn.style.transform = `translate3d(${(node.x - 13).toFixed(1)}px, ${(node.y - 13).toFixed(1)}px, 0)`;
+    }
+
+    function refreshRect() {
+      if (!canvas) return;
+      cachedRect = canvas.getBoundingClientRect();
     }
 
     function resize() {
       if (!canvas) return;
       const box = canvas.getBoundingClientRect();
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      cachedRect = box;
+      dpr = 1;
       width = Math.max(1, box.width);
       height = Math.max(1, box.height);
       canvas.width = Math.round(width * dpr);
@@ -271,8 +285,8 @@ export function PointerNetworkCanvas({
       ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       if (particles.length === 0) {
-        const areaDiv = variant === 'hero' ? 19500 : 28000;
-        const count = Math.min(64, Math.max(variant === 'hero' ? 28 : 16, Math.floor((width * height) / areaDiv)));
+        const areaDiv = variant === 'hero' ? 32000 : 42000;
+        const count = Math.min(26, Math.max(variant === 'hero' ? 16 : 10, Math.floor((width * height) / areaDiv)));
         for (let i = 0; i < count; i += 1) {
           particles.push({
             x: Math.random() * width,
@@ -318,9 +332,13 @@ export function PointerNetworkCanvas({
       const sweepStrength = Math.sin(Math.min(1, cycleSec / 1.85) * Math.PI);
 
       const maxLinkDist = 128;
+      const maxLinkDistSq = maxLinkDist * maxLinkDist;
       const iconParticleDist = 165;
+      const iconParticleDistSq = iconParticleDist * iconParticleDist;
       const iconIconDist = 210;
+      const iconIconDistSq = iconIconDist * iconIconDist;
       const pointerRadius = 175;
+      const pointerRadiusSq = pointerRadius * pointerRadius;
       const t = nowMs * 0.001;
       const iconNodes = iconsRef.current;
 
@@ -340,12 +358,12 @@ export function PointerNetworkCanvas({
           node.vy = 0;
           node.tilt = 0;
         } else if (!node.dragging) {
-          // Gentle magnetic attraction when pointer glides nearby
           if (pointer.active) {
             const pdx = pointer.x - node.x;
             const pdy = pointer.y - node.y;
-            const pdist = Math.hypot(pdx, pdy);
-            if (pdist > 2 && pdist < 130) {
+            const pdistSq = pdx * pdx + pdy * pdy;
+            if (pdistSq > 4 && pdistSq < 16900) {
+              const pdist = Math.sqrt(pdistSq);
               const pull = (1 - pdist / 130) * 0.55;
               node.vx += (pdx / pdist) * pull;
               node.vy += (pdy / pdist) * pull;
@@ -364,6 +382,10 @@ export function PointerNetworkCanvas({
         syncHitHandle(i, node);
       }
 
+      // Batch standard link threads into one path for drastically fewer Canvas draw calls.
+      ctx.beginPath();
+      const pulseLines: Array<[number, number, number, number, number, string]> = [];
+
       // Particle updates & particle-particle constellation threads
       for (let i = 0; i < particles.length; i += 1) {
         const p = particles[i];
@@ -371,22 +393,23 @@ export function PointerNetworkCanvas({
           if (pointer.active) {
             const dx = p.x - pointer.x;
             const dy = p.y - pointer.y;
-            const dist = Math.hypot(dx, dy);
-            if (dist > 1 && dist < pointerRadius) {
+            const distSq = dx * dx + dy * dy;
+            if (distSq > 1 && distSq < pointerRadiusSq) {
+              const dist = Math.sqrt(distSq);
               const force = (1 - dist / pointerRadius) * 0.62;
               p.vx += (dx / dist) * force + pointer.vx * 0.015;
               p.vy += (dy / dist) * force + pointer.vy * 0.015;
             }
           }
 
-          // Active dragged icon gently stretches surrounding particles with it
           for (let k = 0; k < iconNodes.length; k += 1) {
             const ic = iconNodes[k];
             if (!ic.dragging) continue;
             const idx = ic.x - p.x;
             const idy = ic.y - p.y;
-            const idist = Math.hypot(idx, idy);
-            if (idist > 8 && idist < iconParticleDist) {
+            const idistSq = idx * idx + idy * idy;
+            if (idistSq > 64 && idistSq < iconParticleDistSq) {
+              const idist = Math.sqrt(idistSq);
               const pull = (1 - idist / iconParticleDist) * 0.35;
               p.vx += (idx / idist) * pull + ic.vx * 0.025;
               p.vy += (idy / idist) * pull + ic.vy * 0.025;
@@ -409,18 +432,91 @@ export function PointerNetworkCanvas({
 
         for (let j = i + 1; j < particles.length; j += 1) {
           const q = particles[j];
-          const d = Math.hypot(p.x - q.x, p.y - q.y);
-          if (d < maxLinkDist) {
-            ctx.beginPath();
-            ctx.moveTo(p.x, p.y);
-            ctx.lineTo(q.x, q.y);
-            ctx.strokeStyle =
-              waveProximity > 0.35 || ((p.accent || q.accent) && d < 88) ? colors.pulse : colors.link;
-            ctx.lineWidth = (1 - d / maxLinkDist) * (1.1 + waveProximity * 0.8);
-            ctx.stroke();
+          const dx = p.x - q.x;
+          const dy = p.y - q.y;
+          const dSq = dx * dx + dy * dy;
+          if (dSq < maxLinkDistSq) {
+            if (waveProximity > 0.35 || ((p.accent || q.accent) && dSq < 7744)) {
+              const d = Math.sqrt(dSq);
+              pulseLines.push([p.x, p.y, q.x, q.y, (1 - d / maxLinkDist) * (1.1 + waveProximity * 0.8), colors.pulse]);
+            } else {
+              ctx.moveTo(p.x, p.y);
+              ctx.lineTo(q.x, q.y);
+            }
+          }
+        }
+      }
+
+      // Connect icon nodes to nearby particles & peers (batching muted links)
+      for (let i = 0; i < iconNodes.length; i += 1) {
+        const node = iconNodes[i];
+        const activeThreadColor = node.solar ? colors.solarPulse : colors.pulse;
+
+        for (let j = 0; j < particles.length; j += 1) {
+          const p = particles[j];
+          const dx = node.x - p.x;
+          const dy = node.y - p.y;
+          const dSq = dx * dx + dy * dy;
+          if (dSq < iconParticleDistSq) {
+            const strength = 1 - Math.sqrt(dSq) / iconParticleDist;
+            if (node.dragging || node.hovered || strength > 0.45) {
+              pulseLines.push([node.x, node.y, p.x, p.y, strength * (node.dragging || node.hovered ? 1.45 : 1.05), activeThreadColor]);
+            } else {
+              ctx.moveTo(node.x, node.y);
+              ctx.lineTo(p.x, p.y);
+            }
           }
         }
 
+        for (let j = i + 1; j < iconNodes.length; j += 1) {
+          const other = iconNodes[j];
+          const dx = node.x - other.x;
+          const dy = node.y - other.y;
+          const dSq = dx * dx + dy * dy;
+          if (dSq < iconIconDistSq) {
+            const strength = 1 - Math.sqrt(dSq) / iconIconDist;
+            if (node.dragging || other.dragging || node.hovered || other.hovered) {
+              pulseLines.push([node.x, node.y, other.x, other.y, strength * 1.15, activeThreadColor]);
+            } else {
+              ctx.moveTo(node.x, node.y);
+              ctx.lineTo(other.x, other.y);
+            }
+          }
+        }
+
+        if (pointer.active && !reduced) {
+          const pdx = pointer.x - node.x;
+          const pdy = pointer.y - node.y;
+          const pdSq = pdx * pdx + pdy * pdy;
+          if (pdSq < pointerRadiusSq) {
+            const pd = Math.sqrt(pdSq);
+            pulseLines.push([node.x, node.y, pointer.x, pointer.y, (1 - pd / pointerRadius) * 1.3, activeThreadColor]);
+          }
+        }
+      }
+
+      // Single batched stroke for all muted constellation threads
+      ctx.strokeStyle = colors.link;
+      ctx.lineWidth = 0.85;
+      ctx.stroke();
+
+      // Highlighted active threads
+      for (let i = 0; i < pulseLines.length; i += 1) {
+        const [x1, y1, x2, y2, lw, col] = pulseLines[i];
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.strokeStyle = col;
+        ctx.lineWidth = lw;
+        ctx.stroke();
+      }
+
+      // Particle dots
+      for (let i = 0; i < particles.length; i += 1) {
+        const p = particles[i];
+        const waveProximity = reduced
+          ? 0
+          : Math.max(0, 1 - Math.abs(p.x + p.y * 0.36 - sweepFrontX) / 140) * sweepStrength;
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.size + waveProximity * 1.1, 0, Math.PI * 2);
         ctx.fillStyle =
@@ -428,58 +524,10 @@ export function PointerNetworkCanvas({
         ctx.fill();
       }
 
-      // Connect icon nodes directly to nearby particles & peer icon nodes
+      // Frameless thin-stroke icons
       for (let i = 0; i < iconNodes.length; i += 1) {
         const node = iconNodes[i];
-        const activeThreadColor = node.solar ? colors.solarPulse : colors.pulse;
-
-        for (let j = 0; j < particles.length; j += 1) {
-          const p = particles[j];
-          const d = Math.hypot(node.x - p.x, node.y - p.y);
-          if (d < iconParticleDist) {
-            const strength = 1 - d / iconParticleDist;
-            ctx.beginPath();
-            ctx.moveTo(node.x, node.y);
-            ctx.lineTo(p.x, p.y);
-            ctx.strokeStyle =
-              node.dragging || node.hovered || strength > 0.45 ? activeThreadColor : colors.link;
-            ctx.lineWidth = strength * (node.dragging || node.hovered ? 1.45 : 1.05);
-            ctx.stroke();
-          }
-        }
-
-        for (let j = i + 1; j < iconNodes.length; j += 1) {
-          const other = iconNodes[j];
-          const d = Math.hypot(node.x - other.x, node.y - other.y);
-          if (d < iconIconDist) {
-            const strength = 1 - d / iconIconDist;
-            ctx.beginPath();
-            ctx.moveTo(node.x, node.y);
-            ctx.lineTo(other.x, other.y);
-            ctx.strokeStyle =
-              node.dragging || other.dragging || node.hovered || other.hovered
-                ? activeThreadColor
-                : colors.link;
-            ctx.lineWidth = strength * 1.15;
-            ctx.stroke();
-          }
-        }
-
-        // Pointer magnetic thread to nearby icon node
-        if (pointer.active && !reduced) {
-          const pd = Math.hypot(pointer.x - node.x, pointer.y - node.y);
-          if (pd < pointerRadius) {
-            ctx.beginPath();
-            ctx.moveTo(node.x, node.y);
-            ctx.lineTo(pointer.x, pointer.y);
-            ctx.strokeStyle = activeThreadColor;
-            ctx.lineWidth = (1 - pd / pointerRadius) * 1.3;
-            ctx.stroke();
-          }
-        }
-
-        const glyphColor = node.solar ? colors.solar : colors.accent;
-        drawConstellationGlyph(ctx, node, nowMs, glyphColor, reduced);
+        drawConstellationGlyph(ctx, node, nowMs, node.solar ? colors.solar : colors.accent, reduced);
       }
 
       if (pointer.active && !reduced) {
@@ -504,10 +552,9 @@ export function PointerNetworkCanvas({
     }
 
     function onPointerMove(event: PointerEvent) {
-      if (!canvas) return;
-      const box = canvas.getBoundingClientRect();
-      const nx = event.clientX - box.left;
-      const ny = event.clientY - box.top;
+      if (!cachedRect) return;
+      const nx = event.clientX - cachedRect.left;
+      const ny = event.clientY - cachedRect.top;
       if (pointer.active) {
         pointer.vx = nx - pointer.x;
         pointer.vy = ny - pointer.y;
@@ -523,7 +570,8 @@ export function PointerNetworkCanvas({
 
     let previous = -Infinity;
     function loop(nowMs: number) {
-      if (!document.hidden && nowMs - previous >= 32) {
+      const interval = dragStateRef.current ? 16 : 34;
+      if (!document.hidden && nowMs - previous >= interval) {
         previous = nowMs;
         drawFrame(nowMs);
       }
@@ -531,11 +579,15 @@ export function PointerNetworkCanvas({
     }
 
     window.addEventListener('resize', resize);
+    window.addEventListener('scroll', refreshRect, { passive: true });
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     window.addEventListener('pointerleave', onPointerLeave);
     const observer = new IntersectionObserver(([entry]) => {
       cancelAnimationFrame(frame);
-      if (entry?.isIntersecting) frame = requestAnimationFrame(loop);
+      if (entry?.isIntersecting) {
+        refreshRect();
+        frame = requestAnimationFrame(loop);
+      }
     });
     observer.observe(canvas);
 
@@ -543,6 +595,7 @@ export function PointerNetworkCanvas({
       observer.disconnect();
       cancelAnimationFrame(frame);
       window.removeEventListener('resize', resize);
+      window.removeEventListener('scroll', refreshRect);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerleave', onPointerLeave);
     };

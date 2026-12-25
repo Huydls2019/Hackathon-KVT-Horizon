@@ -1,4 +1,4 @@
-import { BarChart3, Boxes, CalendarClock, MapPin, Moon, RotateCcw, Route, Sun, Volume2, VolumeX } from 'lucide-react';
+import { BarChart3, Boxes, CalendarClock, MapPin, Moon, RotateCcw, Route, Search, Sun, Volume2, VolumeX } from 'lucide-react';
 import { LayoutGroup, MotionConfig, motion, useReducedMotion } from 'framer-motion';
 import { useEffect, useId, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
@@ -33,6 +33,7 @@ interface Props {
   view?: SurfaceId;
   onViewChange?: (view: SurfaceId) => void;
   onWarmTabs?: () => void;
+  onOpenCommandPalette?: () => void;
   demoControls?: ReactNode;
   demoProgress?: { stepKey: string; phase: DemoPhase; remaining: number; running: boolean };
 }
@@ -54,7 +55,7 @@ function Segment({ selected, layoutId, onClick, children }: { selected: boolean;
   </motion.button>;
 }
 
-export function TopControlBar({ tab, corridor, mode, busy, onTab, onCorridor, onMode, onReset, theme, onThemeChange, soundEnabled = false, onToggleSound, view = 'control-tower', onViewChange, onWarmTabs, demoControls, demoProgress }: Props) {
+export function TopControlBar({ tab, corridor, mode, busy, onTab, onCorridor, onMode, onReset, theme, onThemeChange, soundEnabled = false, onToggleSound, view = 'control-tower', onViewChange, onWarmTabs, onOpenCommandPalette, demoControls, demoProgress }: Props) {
   const group = useId();
   const towerVisible = view === 'control-tower';
 
@@ -100,6 +101,19 @@ export function TopControlBar({ tab, corridor, mode, busy, onTab, onCorridor, on
           </div>
         </div>}
         <div className="header-utilities">
+          {onOpenCommandPalette && (
+            <button
+              type="button"
+              className="cmdk-trigger kvt-metric"
+              onClick={onOpenCommandPalette}
+              aria-label="Open Command Palette (Ctrl+K)"
+              title="Command Palette (Ctrl+K / ⌘K)"
+            >
+              <Search size={13} aria-hidden="true" />
+              <span className="cmdk-trigger-label">Command</span>
+              <kbd className="kbd-cap">⌘K</kbd>
+            </button>
+          )}
           <LiveUtcClock />
           {demoControls}
           {towerVisible && <button className="icon-button reset-button" type="button" aria-label="Reset Demo" title="Reset Demo" onClick={onReset} disabled={busy}>

@@ -1,4 +1,4 @@
-import { lazy, Suspense, startTransition, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { CircleAlert, LoaderCircle } from 'lucide-react';
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'framer-motion';
@@ -12,6 +12,8 @@ import { BootSequence } from './components/BootSequence';
 import { playUiTick } from './components/uiSound';
 import { uiEase, uiSpring } from './components/motionStyle';
 import { Toast } from './components/MotionPrimitives';
+import { CommandPalette, ShortcutSheet, commandIcons, type CommandItem } from './components/CommandPalette';
+import { copyShiftBrief } from './components/shiftBrief';
 import { getCorridorData, getDriverCheckIns, getImpactMetrics, getOrders, hasConfirmedWashTicket, resetDemoData } from './services/api';
 import type { ShipmentOrder, Corridor, CorridorId, DriverCheckIn, ImpactKPIs, SimulationMode } from './types/kvt';
 
@@ -69,6 +71,8 @@ export function App() {
   const [resetVersion, setResetVersion] = useState(0);
   const [demo, setDemo] = useState<{ phase: DemoPhase; remaining: number; run: number }>({ phase: 'idle', remaining: DEMO_STEP_MS, run: 0 });
   const [presenting, setPresenting] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const enteredFullscreen = useRef(false);
   const fullscreenPending = useRef(false);
   const stepStarted = useRef<number | null>(null);
@@ -102,33 +106,29 @@ export function App() {
 
   const snapshotForCorridor = snapshot?.corridor.id === corridorId ? snapshot : undefined;
 
-  // Staggered idle pre-warming of remaining tabs & 3D studio renders so tab switching hits zero mount delay
-  useEffect(() => {
-    if (view !== 'control-tower' || !snapshotForCorridor) return;
-    const next = tabs.find(({ id }) => !mountedByTabId[id]);
-    if (!next) return;
-    const timer = window.setTimeout(() => {
-      startTransition(() => setMountedByTabId(prev => ({ ...prev, [next.id]: true })));
-    }, 650);
-    return () => window.clearTimeout(timer);
-  }, [mountedByTabId, snapshotForCorridor, view]);
+  // Staggered idle JS prefetch of 3D studio renders (async decoding keeps main thread clear)
+  const prefetchedChunks = useRef(false);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
       PRELOAD_3D_ASSETS.forEach(file => {
         const img = new Image();
+        img.decoding = 'async';
         img.src = `${import.meta.env.BASE_URL}${file}`;
       });
-    }, 1200);
+    }, 2000);
     return () => window.clearTimeout(timer);
   }, []);
 
+  // Hovering the header prefetches lazy JS chunks ONLY — no hidden WebGL canvases are mounted.
   const warmAllTabs = useCallback(() => {
-    if (view !== 'control-tower' || !snapshotForCorridor) return;
-    startTransition(() => {
-      setMountedByTabId({ routing: true, energy: true, booking: true, impact: true });
-    });
-  }, [snapshotForCorridor, view]);
+    if (prefetchedChunks.current) return;
+    prefetchedChunks.current = true;
+    void import('./components/RouteMap');
+    void import('./components/ChargingScheduler');
+    void import('./components/BackhaulBooking');
+    void import('./components/ImpactAndDriver');
+  }, []);
 
   const pauseDemo = useCallback(() => {
     const elapsed = stepStarted.current === null ? 0 : performance.now() - stepStarted.current;
@@ -218,11 +218,12 @@ export function App() {
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
 
-  function launch(id?: CorridorId) {
+  function launch(id?: CorridorId, targetTab: TabId = 'routing') {
     if (id) changeCorridor(id);
     if (demo.phase !== 'idle') setDemo(previous => ({ ...previous, phase: 'idle' }));
     setInstantSwitch(false);
-    setActiveTabId('routing');
+    setMountedByTabId(prev => (prev[targetTab] ? prev : { ...prev, [targetTab]: true }));
+    setActiveTabId(targetTab);
     changeView('control-tower');
   }
 
@@ -255,13 +256,43 @@ export function App() {
     setActiveTabId(next);
   }, [activeTabId, soundEnabled, reduced]);
 
-  // Keyboard shortcuts: keys 1–4 switch Control Tower tabs instantly (zero keyboard animation)
+  // Global keyboard shortcuts: Cmd/Ctrl+K Command Palette, ? Shortcuts, J/D corridors, M mode, 1-4 Tower tabs
   useEffect(() => {
-    if (view !== 'control-tower') return;
     function onKeyDown(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setShortcutsOpen(false);
+        setCmdOpen(prev => !prev);
+        return;
+      }
       if (event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return;
+      if (cmdOpen) return;
+
+      if (event.key === '?') {
+        event.preventDefault();
+        setShortcutsOpen(prev => !prev);
+        return;
+      }
+      if (shortcutsOpen) return;
+
+      const lower = event.key.toLowerCase();
+      if (lower === 'j') {
+        changeCorridor('jeju');
+        return;
+      }
+      if (lower === 'd') {
+        changeCorridor('da-nang');
+        return;
+      }
+      if (lower === 'm') {
+        playUiTick(soundEnabled, 'switch');
+        pauseDemo();
+        setSimulationMode(prev => (prev === 'optimized' ? 'baseline' : 'optimized'));
+        return;
+      }
+      if (view !== 'control-tower') return;
       const idx = Number(event.key) - 1;
       if (idx >= 0 && idx < tabs.length) {
         event.preventDefault();
@@ -270,7 +301,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [changeTab, view]);
+  });
 
   async function reset() {
     pauseDemo();
@@ -310,11 +341,47 @@ export function App() {
   const demoProgress = { stepKey: `${activeTabId}-${demo.run}`, phase: demo.phase, remaining: demo.remaining, running: demoRunning };
 
   const surfaceMotion = reduced ? { transition: { duration: 0 } } : {
-    initial: { opacity: 0, y: 16, scale: .98, filter: 'blur(8px)' },
-    animate: { opacity: 1, y: 0, scale: 1, filter: 'blur(0px)', transitionEnd: { filter: 'none', transform: 'none' } },
-    exit: { opacity: 0, y: -8, scale: .99, filter: 'blur(6px)', transition: { duration: .16, ease: uiEase } },
-    transition: { duration: .28, ease: uiEase },
+    initial: { opacity: 0, y: 8 },
+    animate: { opacity: 1, y: 0 },
+    exit: { opacity: 0, y: -4, transition: { duration: 0.12, ease: uiEase } },
+    transition: { duration: 0.18, ease: uiEase },
   };
+
+  const triggerShiftBrief = useCallback(() => {
+    if (!snapshotForCorridor) {
+      setStatus('Corridor data loading…');
+      return;
+    }
+    void copyShiftBrief({
+      corridor: snapshotForCorridor.corridor,
+      mode: simulationMode,
+      baseline: snapshotForCorridor.baseline,
+      optimized: snapshotForCorridor.optimized,
+      orders: snapshotForCorridor.orders,
+      checkIns: snapshotForCorridor.checkIns,
+    }).then(result => {
+      setStatus(result === 'copied' ? 'Shift brief copied to clipboard' : 'Shift brief downloaded (.md)');
+    });
+  }, [simulationMode, snapshotForCorridor]);
+
+  const commands: CommandItem[] = [
+    { id: 'nav-overview', group: 'Navigate', label: 'Overview', detail: 'Architecture & 3D lab', icon: commandIcons.LayoutDashboard, keywords: 'home landing map', run: () => changeView('overview') },
+    { id: 'nav-routing', group: 'Navigate', label: 'Route Simulation', detail: 'Live map & geofence', shortcut: '1', icon: commandIcons.Route, keywords: 'map quiet zone jeju', run: () => launch(corridorId, 'routing') },
+    { id: 'nav-energy', group: 'Navigate', label: 'Carbon Scheduler', detail: '24h solar window', shortcut: '2', icon: commandIcons.CalendarClock, keywords: 'shore power lfp solar', run: () => launch(corridorId, 'energy') },
+    { id: 'nav-booking', group: 'Navigate', label: 'Backhaul Booking', detail: 'Manifest & 3D bay', shortcut: '3', icon: commandIcons.Boxes, keywords: 'cargo pallet order compatibility', run: () => launch(corridorId, 'booking') },
+    { id: 'nav-impact', group: 'Navigate', label: 'Impact & Driver', detail: 'ESG KPIs & audit', shortcut: '4', icon: commandIcons.BarChart3, keywords: 'csv audit check-in co2', run: () => launch(corridorId, 'impact') },
+    { id: 'cor-jeju', group: 'Corridor', label: 'Switch to Jeju KR', detail: '418 g CO₂/kWh', shortcut: 'J', icon: commandIcons.MapPin, keywords: 'korea island', run: () => changeCorridor('jeju') },
+    { id: 'cor-dn', group: 'Corridor', label: 'Switch to Da Nang VN', detail: '618.7 g CO₂/kWh', shortcut: 'D', icon: commandIcons.MapPin, keywords: 'vietnam danang', run: () => changeCorridor('da-nang') },
+    { id: 'sim-opt', group: 'Simulation', label: 'KVT Optimized mode', detail: '1.8 L/h e-TRU', shortcut: 'M', icon: commandIcons.Zap, keywords: 'hybrid optimized', run: () => { pauseDemo(); setSimulationMode('optimized'); } },
+    { id: 'sim-base', group: 'Simulation', label: 'Diesel Baseline mode', detail: '3.0 L/h diesel', shortcut: 'M', icon: commandIcons.Zap, keywords: 'baseline legacy diesel', run: () => { pauseDemo(); setSimulationMode('baseline'); } },
+    { id: 'op-demo', group: 'Operations', label: demo.phase === 'playing' ? 'Pause Auto Demo' : 'Play Auto Demo', detail: '4-tab tour', icon: commandIcons.Play, keywords: 'presentation autoplay', run: playPauseDemo },
+    { id: 'op-brief', group: 'Operations', label: 'Copy Live Shift Dispatch Brief', detail: 'Markdown summary', icon: commandIcons.ClipboardCopy, keywords: 'clipboard export report', run: triggerShiftBrief },
+    { id: 'op-theme', group: 'Operations', label: theme === 'dark' ? 'Switch to Light theme' : 'Switch to Dark theme', icon: theme === 'dark' ? commandIcons.Sun : commandIcons.Moon, keywords: 'color mode dark light', run: () => { playUiTick(soundEnabled, 'switch'); setTheme(theme === 'dark' ? 'light' : 'dark'); } },
+    { id: 'op-fs', group: 'Operations', label: presenting ? 'Exit Fullscreen Presentation' : 'Enter Fullscreen Presentation', icon: commandIcons.Maximize, keywords: 'present screen', run: () => { void toggleFullscreen(); } },
+    { id: 'op-sound', group: 'Operations', label: soundEnabled ? 'Mute UI audio' : 'Enable UI audio', icon: commandIcons.Volume2, keywords: 'tick sound mute', run: () => { playUiTick(!soundEnabled, 'boot'); setSoundEnabled(!soundEnabled); } },
+    { id: 'op-reset', group: 'Operations', label: 'Reset Demo Data', icon: commandIcons.RotateCcw, keywords: 'clear restore', run: () => { void reset(); } },
+    { id: 'op-keys', group: 'Operations', label: 'Keyboard Shortcuts', shortcut: '?', icon: commandIcons.Keyboard, keywords: 'hotkeys help', run: () => setShortcutsOpen(true) },
+  ];
 
   return <MotionConfig reducedMotion="user" transition={uiSpring}>
     <BootSequence corridor={corridorId} />
@@ -322,7 +389,7 @@ export function App() {
       <AmbientLightCanvas />
     </div>}
     <a href="#main" className="skip-link">Skip to main content</a>
-    <TopControlBar view={view} demoControls={demoControls} demoProgress={demoProgress} theme={theme} onThemeChange={next => { playUiTick(soundEnabled, 'switch'); setTheme(next); }} soundEnabled={soundEnabled} onToggleSound={() => { playUiTick(!soundEnabled, 'boot'); setSoundEnabled(!soundEnabled); }} onViewChange={changeView} onWarmTabs={warmAllTabs} tab={activeTabId} corridor={corridorId} mode={simulationMode} busy={busy} onTab={changeTab} onCorridor={changeCorridor} onMode={next => { if (next !== simulationMode) { playUiTick(soundEnabled, 'switch'); pauseDemo(); setSimulationMode(next); } }} onReset={() => { void reset(); }} />
+    <TopControlBar view={view} demoControls={demoControls} demoProgress={demoProgress} theme={theme} onThemeChange={next => { playUiTick(soundEnabled, 'switch'); setTheme(next); }} soundEnabled={soundEnabled} onToggleSound={() => { playUiTick(!soundEnabled, 'boot'); setSoundEnabled(!soundEnabled); }} onViewChange={changeView} onWarmTabs={warmAllTabs} onOpenCommandPalette={() => { setShortcutsOpen(false); setCmdOpen(true); }} tab={activeTabId} corridor={corridorId} mode={simulationMode} busy={busy} onTab={changeTab} onCorridor={changeCorridor} onMode={next => { if (next !== simulationMode) { playUiTick(soundEnabled, 'switch'); pauseDemo(); setSimulationMode(next); } }} onReset={() => { void reset(); }} />
     <main id="main" className="shell main-shell" tabIndex={-1}>
       <AnimatePresence mode="wait" initial={false}>
       {view === 'overview' ? <motion.div key="overview" {...surfaceMotion}><OverviewPage corridor={corridorId} onCorridor={changeCorridor} onLaunch={launch} /></motion.div> : <motion.div key="tower" {...surfaceMotion}>
@@ -377,7 +444,9 @@ export function App() {
                         baseline={snapshotForCorridor.baseline}
                         optimized={snapshotForCorridor.optimized}
                         checkIns={snapshotForCorridor.checkIns}
+                        orders={snapshotForCorridor.orders}
                         onSaved={refresh}
+                        onNotify={setStatus}
                         busy={busy}
                       />
                     )}
@@ -392,6 +461,8 @@ export function App() {
       </AnimatePresence>
       <footer className="app-footer"><span>KVT · Team 8</span><span>Global Net-Zero AI Co-Lab & Hackathon 2026</span></footer>
     </main>
+    <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} commands={commands} />
+    <ShortcutSheet open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
     <Toast message={status || undefined} onDismiss={() => setStatus('')} duration={2500} />
   </MotionConfig>;
 }

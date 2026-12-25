@@ -21,7 +21,7 @@
 }
 .constellation-hit-node:active { cursor: grabbing; }
 .constellation-hit-node:focus-visible { outline: 1px solid var(--sage); outline-offset: 2px; }
-.hero-copy, .pipeline, .rules-lab { position: relative; z-index: 1; }
+.hero-copy, .pipeline, .arch-ledger, .rules-lab { position: relative; z-index: 2; }
 .landing-hero { position: relative; display: grid; grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr); gap: clamp(24px, 4.5vw, 76px); align-items: center; padding-bottom: clamp(40px, 5.5vw, 82px); }
 
 /* Animated Overview Moving-Map & 3D Isometric Truck Backdrop */
@@ -32,6 +32,10 @@
   height: 520px;
   pointer-events: none;
   overflow: hidden;
+  contain: layout style paint;
+}
+.overview-backdrop[data-visible="false"] :is(.backdrop-turbine-rotor, .backdrop-hub .hub-pulse, .backdrop-map-drift, .backdrop-route.dash) {
+  animation-play-state: paused;
 }
 .overview-backdrop.is-tower {
   position: fixed;
@@ -43,12 +47,10 @@
   opacity: .28;
 }
 .backdrop-stage { position: relative; width: 100%; height: 100%; color: var(--sage); }
-.backdrop-map-drift { width: 108%; height: 108%; margin: -4% 0 0 -4%; animation: map-slow-drift 22s ease-in-out infinite alternate; }
+.backdrop-map-drift { width: 108%; height: 108%; margin: -4% 0 0 -4%; transition: transform 420ms var(--ease-out); }
 .backdrop-svg { width: 100%; height: 100%; display: block; }
-.backdrop-land-halo { opacity: .09; transform: translate(3px, 3px); filter: blur(4px) saturate(140%); }
-:root[data-theme="dark"] .backdrop-land-halo { opacity: .16; filter: blur(5px) hue-rotate(25deg) brightness(1.3); }
-.backdrop-land { opacity: .18; filter: sepia(22%) hue-rotate(85deg) saturate(85%); }
-:root[data-theme="dark"] .backdrop-land { opacity: .28; filter: brightness(1.2) saturate(78%); }
+.backdrop-land { opacity: .2; }
+:root[data-theme="dark"] .backdrop-land { opacity: .28; }
 .backdrop-graticule-line { stroke: currentColor; stroke-opacity: .07; stroke-width: .9; }
 .backdrop-graticule-label { font: 500 10px/1 var(--font-metric); fill: var(--muted); opacity: .58; letter-spacing: .04em; }
 .backdrop-relay-node { color: var(--sage); opacity: .72; }
@@ -278,11 +280,10 @@
 .flow-zoom-scrim {
   position: absolute;
   inset: 0;
-  background: rgb(10 22 15 / .34);
-  backdrop-filter: blur(5px);
+  background: rgb(10 22 15 / .46);
 }
 :root[data-theme="dark"] .flow-zoom-scrim {
-  background: rgb(7 8 7 / .56);
+  background: rgb(7 8 7 / .68);
 }
 .flow-zoom-card {
   position: relative;
@@ -656,4 +657,223 @@
 @media (max-width: 640px) {
   .kinetic-vfx-wrap .constellation-hit-layer { display: none; }
   .cargo-constellation-wrap { inset: -8px -8px; }
+}
+
+/* Bespoke Swiss / Industrial System Architecture Telemetry Ledger */
+.arch-ledger {
+  position: relative;
+  z-index: 2;
+  min-width: 0;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--panel-radius);
+  background: var(--surface);
+  box-shadow: var(--surface-highlight);
+  overflow: hidden;
+}
+.arch-corner {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border-color: var(--sage);
+  border-style: solid;
+  opacity: 0.72;
+  pointer-events: none;
+  z-index: 3;
+}
+.arch-corner.tl { top: 4px; left: 4px; border-width: 1px 0 0 1px; }
+.arch-corner.tr { top: 4px; right: 4px; border-width: 1px 1px 0 0; }
+.arch-corner.bl { bottom: 4px; left: 4px; border-width: 0 0 1px 1px; }
+.arch-corner.br { bottom: 4px; right: 4px; border-width: 0 1px 1px 0; }
+
+.arch-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--paper) 65%, var(--surface));
+}
+.arch-head-left { display: grid; gap: 2px; min-width: 0; }
+.arch-eyebrow {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--sage);
+}
+.arch-corridor-spec {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.arch-head-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.arch-step-count { font-size: 11px; font-weight: 600; color: var(--muted); }
+.arch-toggle { width: 28px; height: 28px; border-radius: 5px; }
+
+.arch-progress-rail {
+  position: relative;
+  height: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+.arch-progress-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--sage);
+  transform-origin: left;
+  transition: transform 240ms var(--ease-out);
+}
+
+.arch-rows {
+  display: grid;
+  touch-action: pan-y;
+  user-select: none;
+  cursor: ns-resize;
+}
+.arch-rows[data-scrubbing] { cursor: grabbing; }
+.arch-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 9px 16px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  text-align: start;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.arch-row:last-child { border-bottom: 0; }
+.arch-row:active { transform: none; }
+.arch-row-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 2.5px;
+  background: var(--sage);
+  transform: scaleY(0);
+  transform-origin: center;
+  transition: transform 180ms var(--ease-out);
+}
+.arch-row.is-current {
+  background: color-mix(in srgb, var(--sage-soft) 52%, var(--surface));
+  color: var(--ink);
+}
+.arch-row.is-current .arch-row-bar { transform: scaleY(1); }
+.arch-row-idx {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.arch-row.is-current .arch-row-idx { color: var(--sage); }
+.arch-row-icon {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  transition: color 140ms ease;
+}
+.arch-row.is-current .arch-row-icon { color: var(--sage); }
+.arch-row-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 10px;
+  min-width: 0;
+}
+.arch-row-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: -0.015em;
+}
+.arch-row-role {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.arch-row-metric {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.arch-row.is-current .arch-row-metric { color: var(--pine); }
+
+@media (hover: hover) and (pointer: fine) {
+  .arch-row:not(.is-current):hover {
+    background: var(--wash);
+    color: var(--ink);
+  }
+}
+
+.arch-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 11px 16px;
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--paper) 65%, var(--surface));
+}
+.arch-foot-info { flex: 1 1 180px; min-width: 0; display: grid; gap: 5px; }
+.arch-foot-meter-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 11.5px; }
+.arch-foot-detail {
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.arch-foot-pct { font-weight: 700; color: var(--sage); flex-shrink: 0; }
+.arch-foot-track {
+  height: 3px;
+  width: 100%;
+  background: var(--line);
+  overflow: hidden;
+}
+.arch-foot-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--sage);
+  transform-origin: left;
+  transition: transform 220ms var(--ease-out);
+}
+.arch-jump-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--pine);
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .arch-jump-btn:hover { background: var(--sage-soft); border-color: var(--sage); }
+}
+@media (max-width: 560px) {
+  .arch-row { grid-template-columns: 24px 18px minmax(0, 1fr) auto; gap: 7px; padding: 9px 12px; }
+  .arch-row-role { display: none; }
+  .arch-head, .arch-foot { padding-inline: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .arch-progress-fill, .arch-foot-fill, .arch-row-bar { transition: none; }
 }

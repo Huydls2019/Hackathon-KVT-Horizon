@@ -188,14 +188,14 @@ export function TruckTelemetryPanel(props: TruckTelemetryPanelProps) {
       className="vfx-hud-pod"
       aria-label="e-TRU Hologram HUD"
       style={{ transformOrigin: 'bottom right' }}
-      initial={reduced ? false : { opacity: 0, y: 12, scale: 0.96, filter: 'blur(6px)' }}
-      animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
+      initial={reduced ? false : { opacity: 0, y: 10, scale: 0.97 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={
         reduced
           ? { opacity: 0 }
-          : { opacity: 0, y: 8, scale: 0.97, filter: 'blur(4px)', transition: { duration: 0.16, ease: uiEase } }
+          : { opacity: 0, y: 6, scale: 0.98, transition: { duration: 0.14, ease: uiEase } }
       }
-      transition={reduced ? { duration: 0 } : { duration: 0.26, ease: uiEase }}
+      transition={reduced ? { duration: 0 } : { duration: 0.2, ease: uiEase }}
     >
       <div className="vfx-pod-bar">
         <LayoutGroup id="vfx-pod-controls">
@@ -234,10 +234,10 @@ export function TruckTelemetryPanel(props: TruckTelemetryPanelProps) {
             <motion.div
               key={`xray-${corridor.id}`}
               className="xray-stage"
-              initial={reduced ? false : { opacity: 0, scale: 1.05, clipPath: 'inset(6% 4% 6% 4% round 8px)', filter: 'blur(9px)' }}
-              animate={{ opacity: 1, scale: 1, clipPath: 'inset(0% 0% 0% 0% round 8px)', filter: 'blur(0px)' }}
-              exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.96, filter: 'blur(8px)' }}
-              transition={reduced ? { duration: 0 } : { duration: 0.28, ease: uiEase }}
+              initial={reduced ? false : { opacity: 0, scale: 1.03 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.98 }}
+              transition={reduced ? { duration: 0 } : { duration: 0.2, ease: uiEase }}
             >
               <div className="xray-hud-top kvt-metric">
                 <span>3D e-TRU · {formatClock(minute)}</span>
@@ -274,10 +274,10 @@ export function TruckTelemetryPanel(props: TruckTelemetryPanelProps) {
             <motion.div
               key={`cam-${selected}-${corridor.id}`}
               className="inspector-photo-card flight-cam-stage"
-              initial={reduced ? false : { opacity: 0, scale: 1.06, clipPath: 'inset(6% 4% 6% 4% round 8px)', filter: 'blur(10px)' }}
-              animate={{ opacity: 1, scale: 1, clipPath: 'inset(0% 0% 0% 0% round 8px)', filter: 'blur(0px)' }}
-              exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.96, filter: 'blur(8px)' }}
-              transition={reduced ? { duration: 0 } : { duration: 0.28, ease: uiEase }}
+              initial={reduced ? false : { opacity: 0, scale: 1.03 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.98 }}
+              transition={reduced ? { duration: 0 } : { duration: 0.2, ease: uiEase }}
             >
               {photo.url && <img className="photo route-photo" src={photo.url} alt={photo.alt} />}
               <span className="cam-reticle tl" aria-hidden="true" />

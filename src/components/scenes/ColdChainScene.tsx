@@ -142,13 +142,13 @@ export function ColdChainScene({
     }
     onWebglStatusChange?.(false);
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.02;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.autoUpdate = false;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
@@ -966,7 +966,7 @@ export function ColdChainScene({
 
     shadowDirtyRef.current = true;
     const loop = startSceneLoop(container, reduced, resize, renderFrame);
-    requestRenderRef.current = loop.invalidate;
+    requestRenderRef.current = () => loop.boost(600);
 
     return () => {
       loop.stop();

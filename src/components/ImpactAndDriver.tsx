@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { animate, AnimatePresence, motion, useMotionValue, useReducedMotion, useTransform } from 'framer-motion';
-import { ArrowDownToLine, ArrowDownRight, ArrowRight, ArrowUpRight, BatteryFull, Check, ClipboardList, Leaf, MapPin, Signal, Truck, X } from 'lucide-react';
+import { ArrowDownToLine, ArrowDownRight, ArrowRight, ArrowUpRight, BatteryFull, Check, ClipboardCopy, ClipboardList, Leaf, MapPin, Signal, Truck, X } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { DRIVER_STAGES, ENERGY_MODEL, WTW_G_PER_TKM } from '../mocks/corridorData';
 import { submitDriverCheckIn } from '../services/api';
-import type { Corridor, DriverCheckIn, ImpactKPIs, MissionStageId, PhotoReference, SimulationMode } from '../types/kvt';
+import type { Corridor, DriverCheckIn, ImpactKPIs, MissionStageId, PhotoReference, ShipmentOrder, SimulationMode } from '../types/kvt';
 import { ImageUploadField, SamplePhoto } from './ImageUploadField';
 import { AnimatedCounter } from './MotionPrimitives';
 import { ColdChainScene } from './scenes/ColdChainScene';
-import { uiSpring } from './motionStyle';
+import { copyShiftBrief } from './shiftBrief';
+import { uiEase, uiSpring } from './motionStyle';
 
 function csvCell(value: string | number) {
   const displayed = typeof value === 'string' && /^[\s]*[=+\-@]/.test(value) ? `'${value}` : String(value);
@@ -89,14 +90,16 @@ function SlideCheckIn({ disabled, saving, confirmed, onConfirm }: { disabled: bo
   </div>;
 }
 
-export function ImpactAndDriver({ corridor, mode, baseline, optimized, checkIns, busy, onSaved }: {
+export function ImpactAndDriver({ corridor, mode, baseline, optimized, checkIns, orders, busy, onSaved, onNotify }: {
   corridor: Corridor;
   mode: SimulationMode;
   baseline: ImpactKPIs;
   optimized: ImpactKPIs;
   checkIns: DriverCheckIn[];
+  orders: ShipmentOrder[];
   busy: boolean;
   onSaved: () => Promise<void>;
+  onNotify?: (message: string) => void;
 }) {
   const [missionStageId, setMissionStageId] = useState<MissionStageId>('pre-cool');
   const [photo, setPhoto] = useState<PhotoReference>();
@@ -169,9 +172,22 @@ export function ImpactAndDriver({ corridor, mode, baseline, optimized, checkIns,
             <h2>Impact summary</h2>
             <span className="pill muted kvt-metric"><Leaf size={13} /> Estimates</span>
           </div>
-          <button className="button secondary compact-btn" type="button" onClick={() => exportImpact(corridor, baseline, optimized, checkIns)}>
-            <ArrowDownToLine size={15} /> Export ESG CSV
-          </button>
+          <div className="impact-header-actions">
+            <button
+              className="button secondary compact-btn"
+              type="button"
+              onClick={() => {
+                void copyShiftBrief({ corridor, mode, baseline, optimized, orders, checkIns }).then(result => {
+                  onNotify?.(result === 'copied' ? 'Shift brief copied to clipboard' : 'Shift brief downloaded (.md)');
+                });
+              }}
+            >
+              <ClipboardCopy size={14} /> Copy Shift Brief
+            </button>
+            <button className="button secondary compact-btn" type="button" onClick={() => exportImpact(corridor, baseline, optimized, checkIns)}>
+              <ArrowDownToLine size={15} /> Export ESG CSV
+            </button>
+          </div>
         </div>
 
         <div className="impact-3d-banner">
@@ -186,7 +202,7 @@ export function ImpactAndDriver({ corridor, mode, baseline, optimized, checkIns,
           </span>
         </div>
 
-        <div className="kpi-grid">{kpis.map(kpi => {
+        <div className="kpi-grid">{kpis.map((kpi, idx) => {
           const Direction = kpi.direction === 'down' ? ArrowDownRight : ArrowUpRight;
           return <div key={kpi.label} className="impact-kpi">
             <span>{kpi.label}</span>
@@ -196,7 +212,7 @@ export function ImpactAndDriver({ corridor, mode, baseline, optimized, checkIns,
               {kpi.value !== null && <span className={`impact-delta kvt-metric ${isOptimized ? 'is-optimized' : ''}`}>{isOptimized && <Direction size={12} />}{isOptimized ? kpi.delta : 'Baseline'}</span>}
             </div>
             <small className="kvt-metric">{kpi.detail}</small>
-            <div className="impact-kpi-track" aria-hidden="true"><motion.i initial={reduced ? false : { scaleX: 0 }} animate={{ scaleX: Math.min(1, Math.max(0, kpi.ratio)) }} transition={{ duration: reduced ? 0 : .5, ease: 'easeOut' }} /></div>
+            <div className="impact-kpi-track" aria-hidden="true"><motion.i initial={reduced ? false : { scaleX: 0 }} animate={{ scaleX: Math.min(1, Math.max(0, kpi.ratio)) }} transition={{ duration: reduced ? 0 : 0.26, ease: uiEase, delay: reduced ? 0 : idx * 0.04 }} /></div>
           </div>;
         })}</div>
 
@@ -224,20 +240,40 @@ export function ImpactAndDriver({ corridor, mode, baseline, optimized, checkIns,
 
       <section className="panel audit-panel">
         <div className="panel-top">
-          <div className="inline-title"><ClipboardList size={17} /><h2>Photo audit log</h2></div>
-          <span className="pill green kvt-metric">{checkIns.length} logged</span>
+          <div className="inline-title"><ClipboardList size={17} /><h2>Audit ledger</h2></div>
+          <span className="pill green kvt-metric">{checkIns.length} / 4 logged</span>
         </div>
-        <div className="audit-strip"><AnimatePresence initial={false}>
-          {checkIns.map(checkIn => <motion.article key={checkIn.id} className="audit-card"
-            initial={reduced ? false : { opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={reduced ? { duration: 0 } : uiSpring}>
-            <SamplePhoto photo={checkIn.photo} className="audit-thumb" />
-            <div className="audit-meta">
-              <strong>{DRIVER_STAGES.find(item => item.id === checkIn.stageId)?.label}</strong>
-              <small className="kvt-metric"><time dateTime={checkIn.recordedAt}>{clock.format(new Date(checkIn.recordedAt))} {timeZoneLabel}</time></small>
-            </div>
-            <span className="pill green"><Check size={12} /></span>
-          </motion.article>)}
-        </AnimatePresence></div>
+        <div className="audit-ledger">
+          <div className="audit-ledger-head kvt-metric" aria-hidden="true">
+            <span>TIME</span>
+            <span>STAGE</span>
+            <span>WASH</span>
+            <span>OK</span>
+          </div>
+          <AnimatePresence initial={false}>
+            {checkIns.map(checkIn => (
+              <motion.article
+                key={checkIn.id}
+                className="audit-ledger-row"
+                initial={reduced ? false : { opacity: 0, x: -8 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={reduced ? { duration: 0 } : { duration: 0.2, ease: uiEase }}
+              >
+                <time className="kvt-metric audit-time" dateTime={checkIn.recordedAt}>
+                  {clock.format(new Date(checkIn.recordedAt))} {timeZoneLabel}
+                </time>
+                <div className="audit-stage-cell">
+                  <SamplePhoto photo={checkIn.photo} className="audit-thumb-sm" />
+                  <strong>{DRIVER_STAGES.find(item => item.id === checkIn.stageId)?.label}</strong>
+                </div>
+                <span className={`audit-wash kvt-metric${checkIn.washTicketConfirmed ? ' ok' : ''}`}>
+                  {checkIn.washTicketConfirmed ? 'FSMA OK' : '—'}
+                </span>
+                <span className="audit-ok" aria-label="Verified"><Check size={13} /></span>
+              </motion.article>
+            ))}
+          </AnimatePresence>
+        </div>
         {!checkIns.length && <p className="audit-empty">No check-ins logged.</p>}
       </section>
     </div>
@@ -255,7 +291,7 @@ export function ImpactAndDriver({ corridor, mode, baseline, optimized, checkIns,
         <ol className="driver-stages">{DRIVER_STAGES.map(item => <li key={item.id}>
           <button type="button" aria-pressed={missionStageId === item.id} onClick={() => selectStage(item.id)}>
             <span className={`stage-circle ${completedStages.has(item.id) ? 'complete' : ''}`} aria-hidden="true">
-              {completedStages.has(item.id) && <motion.span initial={reduced ? false : { scale: .55, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}><Check size={12} /></motion.span>}
+              {completedStages.has(item.id) && <motion.span initial={reduced ? false : { scale: 0.85, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ duration: 0.16, ease: uiEase }}><Check size={12} /></motion.span>}
             </span>
             <b>{item.time}</b><span>{item.label}</span>
             {completedStages.has(item.id) && <span className="sr-only">Logged</span>}

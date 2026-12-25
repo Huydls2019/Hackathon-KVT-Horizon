@@ -16,7 +16,7 @@
 
 .map-frame { position: relative; isolation: isolate; }
 .map-camera { position: absolute; top: 10px; right: 10px; z-index: 820; display: flex; flex-wrap: wrap; justify-content: end; gap: 4px; max-width: calc(100% - 60px); }
-.map-camera button { display: flex; align-items: center; gap: 4px; min-height: 30px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(8px); font-size: 11px; font-weight: 700; }
+.map-camera button { display: flex; align-items: center; gap: 4px; min-height: 30px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); background: color-mix(in srgb, var(--surface) 95%, transparent); font-size: 11px; font-weight: 700; }
 .map-camera button:is(:hover, [aria-pressed="true"]) { background: var(--sage-soft); color: var(--pine); border-color: var(--sage); }
 .map-frame:not([data-map-visible]) :is(.route-flow, .route-return, .geofence-pulse, .truck-sonar, .shock-ring, .xray-fan, .xray-airflow, .xray-conduit, .xray-road, .map-vfx-scan, .depot-power-halo, .truck-wake-trail i) { animation-play-state: paused; }
 .map-vfx-scan { position: absolute; z-index: 814; inset: 0 0 auto 0; height: 1px; background: color-mix(in srgb, var(--sage) 45%, transparent); opacity: .28; pointer-events: none; animation: vfx-radar-sweep 7.5s linear infinite; }

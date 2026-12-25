@@ -1,149 +1,308 @@
 import { formatWindow } from './chargeWindow';
 import { Fragment, useEffect, useRef, useState } from 'react';
-import type { PointerEvent } from 'react';
-import { motion, useInView, useReducedMotion, useScroll, useSpring, useTransform } from 'framer-motion';
-import { ArrowRight, BatteryCharging, MapPin, PackageCheck, Pause, Play, PlugZap, Sun, Truck } from 'lucide-react';
+import type { KeyboardEvent, PointerEvent } from 'react';
+import { motion, useInView, useReducedMotion, useScroll } from 'framer-motion';
+import { ArrowRight, ArrowUpRight, BatteryCharging, MapPin, PackageCheck, Pause, Play, PlugZap, Sun, Truck } from 'lucide-react';
 import { CORRIDORS, SURPLUS_WINDOW, ENERGY_MODEL, LFP_SELF_DISCHARGE } from '../mocks/corridorData';
 import type { CorridorId } from '../types/kvt';
+import type { TabId } from './TopControlBar';
 import { GlowButton } from './MotionPrimitives';
 import { PointerNetworkCanvas } from './PointerNetworkCanvas';
 import { OverviewScrollBackdrop } from './OverviewScrollBackdrop';
 import { OperatingConstraints } from './OperatingConstraints';
 import { DailyOperations } from './DailyOperations';
 import { CorridorFootprint } from './CorridorFootprint';
-import { uiEase, uiSpring } from './motionStyle';
+import { uiEase } from './motionStyle';
 
-const pipelinePath = 'M100 54H500Q549 54 549 106V110Q549 166 500 166H100';
+interface ArchStage {
+  index: string;
+  label: string;
+  role: string;
+  metric: string;
+  detail: string;
+  ratio: number;
+  targetTab: TabId;
+  ctaLabel: string;
+  icon: typeof Sun;
+}
 
-const energyPaths = [
-  'M100 54H300',
-  'M100 54H300',
-  'M300 54H500',
-  'M500 54Q549 54 549 106V110Q549 166 500 166',
-  'M500 166H100',
-];
+function getArchitectureStages(corridorId: CorridorId): ArchStage[] {
+  const data = CORRIDORS[corridorId];
+  const middayRange = `${data.middayCarbonRange[0]}–${data.middayCarbonRange[1]} g/kWh`;
+  return [
+    {
+      index: '01',
+      label: 'Solar & wind',
+      role: 'Midday surplus dispatch',
+      metric: formatWindow(SURPLUS_WINDOW),
+      detail: `${data.name} midday grid · ${middayRange}`,
+      ratio: corridorId === 'jeju' ? 0.62 : 0.78,
+      targetTab: 'energy',
+      ctaLabel: 'Open Carbon Scheduler',
+      icon: Sun,
+    },
+    {
+      index: '02',
+      label: 'Shore power',
+      role: '3-phase depot pre-cool',
+      metric: `${ENERGY_MODEL.shorePowerKwh} kWh/day`,
+      detail: `${data.depot.name}`,
+      ratio: 0.84,
+      targetTab: 'energy',
+      ctaLabel: 'Open Carbon Scheduler',
+      icon: PlugZap,
+    },
+    {
+      index: '03',
+      label: 'LFP e-TRU',
+      role: 'Overnight thermal hold',
+      metric: LFP_SELF_DISCHARGE.overnight,
+      detail: `Self-discharge reserve · ${ENERGY_MODEL.optimizedDieselLph.toFixed(1)} L/h active`,
+      ratio: 0.92,
+      targetTab: 'energy',
+      ctaLabel: 'Open Carbon Scheduler',
+      icon: BatteryCharging,
+    },
+    {
+      index: '04',
+      label: 'Quiet zone',
+      role: 'Zero-diesel urban geofence',
+      metric: '300 m radius',
+      detail: `${data.morningStops.length} morning stops · battery mode`,
+      ratio: 0.76,
+      targetTab: 'routing',
+      ctaLabel: 'Open Route Simulation',
+      icon: Truck,
+    },
+    {
+      index: '05',
+      label: 'Backhaul bay',
+      role: '2–6 °C · Class 0 screening',
+      metric: `${data.truck.maxPallets} pallets`,
+      detail: `${data.truck.maxPayloadKg.toLocaleString('en-US')} kg max · ${data.pickupStops.length} return ${data.pickupStops.length === 1 ? 'farm' : 'farms'}`,
+      ratio: 1,
+      targetTab: 'booking',
+      ctaLabel: 'Open Backhaul Booking',
+      icon: PackageCheck,
+    },
+  ];
+}
 
-const steps = [
-  { label: 'Solar & wind', detail: 'Midday surplus charge', value: formatWindow(SURPLUS_WINDOW), icon: Sun },
-  { label: 'Shore power', detail: 'Depot shore power', value: ENERGY_MODEL.shorePowerKwh + ' kWh/day', icon: PlugZap },
-  { label: 'LFP e-TRU', detail: 'Overnight LFP hold', value: LFP_SELF_DISCHARGE.overnight, icon: BatteryCharging },
-  { label: 'Quiet zone', detail: 'Quiet urban battery', value: '300 m radius', icon: Truck },
-  { label: 'Backhaul', detail: 'Return bay capacity', value: '8 pallets', icon: PackageCheck },
-] as const;
-
-function Pipeline() {
+function SystemArchitectureLedger({
+  corridor,
+  onLaunch,
+}: {
+  corridor: CorridorId;
+  onLaunch: (id?: CorridorId, tab?: TabId) => void;
+}) {
+  const stages = getArchitectureStages(corridor);
+  const selectedCorridor = CORRIDORS[corridor];
   const [selected, setSelected] = useState<number>();
   const [hovered, setHovered] = useState<number>();
   const [cycle, setCycle] = useState(0);
   const [engaged, setEngaged] = useState(false);
   const [paused, setPaused] = useState(false);
   const scrubbing = useRef<number | null>(null);
-  const diagramRef = useRef<HTMLDivElement>(null);
-  const nodeRef = useRef<HTMLElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const figureRef = useRef<HTMLElement>(null);
 
-  const visible = useInView(nodeRef, { amount: .25 });
+  const visible = useInView(figureRef, { amount: 0.25 });
   const reduced = useReducedMotion();
-  const { scrollYProgress } = useScroll({ target: nodeRef, offset: ['start start', 'end start'] });
-  const drift = useTransform(scrollYProgress, [0, 1], [0, 19]);
   const active = hovered ?? selected ?? cycle;
-  const node = steps[active];
+  const activeStage = stages[active] ?? stages[0];
   const rotating = visible && !reduced && !engaged && !paused && selected === undefined;
 
   useEffect(() => {
     if (!rotating) return;
     const timer = window.setInterval(() => {
-      if (!document.hidden) setCycle(index => (index + 1) % steps.length);
-    }, 2500);
+      if (!document.hidden) setCycle(index => (index + 1) % stages.length);
+    }, 2800);
     return () => window.clearInterval(timer);
-  }, [rotating]);
+  }, [rotating, stages.length]);
 
-  function scrubToPoint(clientX: number, clientY: number) {
-    const nodes = diagramRef.current?.querySelectorAll<HTMLButtonElement>('.pipeline-node');
-    if (!nodes?.length) return;
+  function scrubToPointer(clientY: number) {
+    const rows = listRef.current?.querySelectorAll<HTMLButtonElement>('.arch-row');
+    if (!rows?.length) return;
     let best = 0;
     let minDist = Infinity;
-    nodes.forEach((button, index) => {
-      const box = button.getBoundingClientRect();
-      const dist = Math.hypot(clientX - (box.left + box.width / 2), clientY - (box.top + box.height / 2));
-      if (dist < minDist) { minDist = dist; best = index; }
+    rows.forEach((row, index) => {
+      const box = row.getBoundingClientRect();
+      const dist = Math.abs(clientY - (box.top + box.height / 2));
+      if (dist < minDist) {
+        minDist = dist;
+        best = index;
+      }
     });
     setSelected(best);
   }
 
-  function onDiagramPointerDown(event: PointerEvent<HTMLDivElement>) {
-    if (event.button !== 0 || !event.isPrimary) return;
-    if (scrubbing.current !== null) return;
+  function onListPointerDown(event: PointerEvent<HTMLDivElement>) {
+    if (event.button !== 0 || !event.isPrimary || scrubbing.current !== null) return;
     scrubbing.current = event.pointerId;
     setHovered(undefined);
     event.currentTarget.dataset.scrubbing = 'true';
     setEngaged(true);
     event.currentTarget.setPointerCapture(event.pointerId);
-    scrubToPoint(event.clientX, event.clientY);
+    scrubToPointer(event.clientY);
   }
 
-  function onDiagramPointerMove(event: PointerEvent<HTMLDivElement>) {
+  function onListPointerMove(event: PointerEvent<HTMLDivElement>) {
     if (scrubbing.current !== event.pointerId) return;
-    scrubToPoint(event.clientX, event.clientY);
+    scrubToPointer(event.clientY);
   }
 
-  function onDiagramPointerUp(event: PointerEvent<HTMLDivElement>) {
+  function onListPointerUp(event: PointerEvent<HTMLDivElement>) {
     if (scrubbing.current !== event.pointerId) return;
     scrubbing.current = null;
     delete event.currentTarget.dataset.scrubbing;
     setEngaged(false);
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
   }
 
-  return <motion.figure ref={nodeRef} className="pipeline" aria-labelledby="pipeline-title" style={reduced ? undefined : { y: drift }}
-    onPointerEnter={() => setEngaged(true)} onPointerLeave={() => { if (scrubbing.current === null) setEngaged(false); }}
-    onFocus={() => setEngaged(true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setEngaged(false); }}>
-    <figcaption className="pipeline-head">
-      <h2 id="pipeline-title">Cold-chain system</h2>
-      <div className="pipeline-tools"><span>Drag to explore</span>
-        {!reduced && <button type="button" className="icon-button pipeline-toggle" aria-label={paused || selected !== undefined ? 'Play pipeline preview' : 'Pause pipeline preview'}
-          onClick={() => { if (paused || selected !== undefined) { setPaused(false); setSelected(undefined); } else setPaused(true); }}>
-          {paused || selected !== undefined ? <Play size={15} /> : <Pause size={15} />}
-        </button>}
+  function onListKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const next = ({
+      ArrowUp: active - 1,
+      ArrowDown: active + 1,
+      Home: 0,
+      End: stages.length - 1,
+    } as Record<string, number>)[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    const wrapped = (next + stages.length) % stages.length;
+    setSelected(wrapped);
+    listRef.current?.querySelectorAll<HTMLButtonElement>('.arch-row')[wrapped]?.focus();
+  }
+
+  return (
+    <figure
+      ref={figureRef}
+      className="arch-ledger"
+      aria-labelledby="pipeline-title"
+      onPointerEnter={() => setEngaged(true)}
+      onPointerLeave={() => { if (scrubbing.current === null) setEngaged(false); }}
+      onFocus={() => setEngaged(true)}
+      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setEngaged(false); }}
+    >
+      <span className="arch-corner tl" aria-hidden="true" />
+      <span className="arch-corner tr" aria-hidden="true" />
+      <span className="arch-corner bl" aria-hidden="true" />
+      <span className="arch-corner br" aria-hidden="true" />
+
+      <figcaption className="arch-head">
+        <div className="arch-head-left">
+          <span className="arch-eyebrow kvt-metric">SYSTEM ARCHITECTURE</span>
+          <h2 id="pipeline-title" className="arch-corridor-spec kvt-metric">
+            {selectedCorridor.name} {selectedCorridor.countryCode} · {selectedCorridor.averageCarbonGrams} g/kWh
+          </h2>
+        </div>
+        <div className="arch-head-right">
+          <span className="arch-step-count kvt-metric">{activeStage.index} / 0{stages.length}</span>
+          {!reduced && (
+            <button
+              type="button"
+              className="icon-button arch-toggle"
+              aria-label={paused || selected !== undefined ? 'Resume sequence' : 'Pause sequence'}
+              title={paused || selected !== undefined ? 'Resume sequence' : 'Pause sequence'}
+              onClick={() => {
+                if (paused || selected !== undefined) {
+                  setPaused(false);
+                  setSelected(undefined);
+                } else {
+                  setPaused(true);
+                }
+              }}
+            >
+              {paused || selected !== undefined ? <Play size={13} /> : <Pause size={13} />}
+            </button>
+          )}
+        </div>
+      </figcaption>
+
+      <div className="arch-progress-rail" aria-hidden="true">
+        <span
+          className="arch-progress-fill"
+          style={{ transform: `scaleX(${(active + 1) / stages.length})` }}
+        />
       </div>
-    </figcaption>
-    <div ref={diagramRef} className="pipeline-diagram" onPointerDown={onDiagramPointerDown} onPointerMove={onDiagramPointerMove} onPointerUp={onDiagramPointerUp} onLostPointerCapture={onDiagramPointerUp} onPointerCancel={onDiagramPointerUp}>
-      <svg className="pipeline-wiring" viewBox="0 0 600 220" preserveAspectRatio="none" aria-hidden="true">
-        <path d={pipelinePath} fill="none" stroke="var(--line)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
-        <path d={pipelinePath} className="pipeline-active-path" fill="none" stroke="var(--sage)" strokeWidth="2"
-          pathLength={100} strokeDasharray={[2, 23, 46, 77, 100][active] + ' 100'} />
-        {visible && !reduced && !paused && <g className="pipeline-energy" key={active}>
-          {[0, -1.3].map(delay => <g key={delay}><circle r={8} className="orb-halo" /><circle r={3.6} className="orb-core" />
-            <animateMotion path={energyPaths[active]} begin={delay + 's'} dur="2.6s" repeatCount="indefinite" />
-          </g>)}
-        </g>}
-        <path d="M177 49l6 5-6 5 M377 49l6 5-6 5 M544 105l5 6 5-6 M288 161l-6 5 6 5" fill="none" stroke="var(--sage)" strokeWidth="1.4" vectorEffect="non-scaling-stroke" />
-      </svg>
-      {steps.map(({ icon: Icon, label }, index) => <motion.button whileHover={reduced ? undefined : 'lift'} whileTap={reduced ? undefined : { scale: .97 }} key={label} type="button" aria-pressed={selected === index} className={active === index ? 'pipeline-node current' : 'pipeline-node'}
-        onPointerEnter={event => { if (event.pointerType === 'mouse' && scrubbing.current === null) setHovered(index); }} onPointerLeave={() => setHovered(undefined)} onClick={() => setSelected(index)}>
-        {active === index && <motion.span className="pipeline-selection" layoutId={reduced ? undefined : 'pipeline-selection'} />}
-        <motion.span className="pipeline-symbol" variants={{ lift: { scale: 1.05, y: -3 } }} transition={uiSpring}><Icon size={21} strokeWidth={1.7} /></motion.span>
-        <span>{label}</span>
-      </motion.button>)}
-    </div>
-    <div className="pipeline-readout" aria-live={hovered === undefined && selected !== undefined ? 'polite' : 'off'}>
-      <motion.div className="pipeline-reading" key={active} initial={reduced ? false : { opacity: .82, y: 3 }}
-        animate={{ opacity: 1, y: 0 }} transition={{ duration: reduced ? 0 : .17, ease: uiEase }}>
-        <strong className="kvt-metric">{node.value}</strong><span>{node.detail}</span>
-      </motion.div>
-    </div>
-  </motion.figure>;
+
+      <div
+        ref={listRef}
+        className="arch-rows"
+        role="listbox"
+        aria-label="Cold-chain system stages"
+        onPointerDown={onListPointerDown}
+        onPointerMove={onListPointerMove}
+        onPointerUp={onListPointerUp}
+        onPointerCancel={onListPointerUp}
+        onLostPointerCapture={onListPointerUp}
+        onKeyDown={onListKeyDown}
+      >
+        {stages.map((stage, index) => {
+          const Icon = stage.icon;
+          const isCurrent = active === index;
+          return (
+            <button
+              key={stage.index}
+              type="button"
+              role="option"
+              aria-selected={isCurrent}
+              className={isCurrent ? 'arch-row is-current' : 'arch-row'}
+              onPointerEnter={event => {
+                if (event.pointerType === 'mouse' && scrubbing.current === null) setHovered(index);
+              }}
+              onPointerLeave={() => setHovered(undefined)}
+              onClick={() => setSelected(index)}
+            >
+              <span className="arch-row-bar" aria-hidden="true" />
+              <span className="arch-row-idx kvt-metric">{stage.index}</span>
+              <span className="arch-row-icon" aria-hidden="true"><Icon size={15} strokeWidth={1.8} /></span>
+              <span className="arch-row-main">
+                <span className="arch-row-title">{stage.label}</span>
+                <span className="arch-row-role">{stage.role}</span>
+              </span>
+              <strong className="arch-row-metric kvt-metric">{stage.metric}</strong>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="arch-foot" aria-live={hovered === undefined && selected !== undefined ? 'polite' : 'off'}>
+        <div className="arch-foot-info">
+          <div className="arch-foot-meter-row">
+            <span className="arch-foot-detail kvt-metric">{activeStage.detail}</span>
+            <span className="arch-foot-pct kvt-metric">{Math.round(activeStage.ratio * 100)}%</span>
+          </div>
+          <div className="arch-foot-track" aria-hidden="true">
+            <span
+              className="arch-foot-fill"
+              style={{ transform: `scaleX(${activeStage.ratio})` }}
+            />
+          </div>
+        </div>
+        <button
+          type="button"
+          className="arch-jump-btn"
+          onClick={() => onLaunch(corridor, activeStage.targetTab)}
+        >
+          <span>{activeStage.ctaLabel}</span>
+          <ArrowUpRight size={14} aria-hidden="true" />
+        </button>
+      </div>
+    </figure>
+  );
 }
 
 interface Props {
   corridor: CorridorId;
   onCorridor: (id: CorridorId) => void;
-  onLaunch: (id?: CorridorId) => void;
+  onLaunch: (id?: CorridorId, tab?: TabId) => void;
 }
 
 export function OverviewPage({ corridor, onCorridor, onLaunch }: Props) {
   const reduced = useReducedMotion();
   const { scrollYProgress } = useScroll();
-  const progress = useSpring(scrollYProgress, uiSpring);
   const selected = CORRIDORS[corridor];
   const reveal = {
     initial: reduced ? (false as const) : { opacity: 0, y: 12 },
@@ -155,21 +314,21 @@ export function OverviewPage({ corridor, onCorridor, onLaunch }: Props) {
   return <div className="landing">
     <PointerNetworkCanvas />
     <OverviewScrollBackdrop corridor={corridor} />
-    <motion.div className="scroll-progress" style={{ scaleX: reduced ? scrollYProgress : progress }} aria-hidden="true" />
+    <motion.div className="scroll-progress" style={{ scaleX: scrollYProgress }} aria-hidden="true" />
     <section className="landing-hero" aria-labelledby="landing-title">
       <div className="hero-copy">
         <h1 id="landing-title" aria-label="Cold freight on cleaner power">
           <span aria-hidden="true">{['Cold', 'freight'].map((word, index) => <Fragment key={word}>{index > 0 && ' '}<span className="hero-word"><motion.span
-            initial={reduced ? false : { y: '104%', filter: 'blur(8px)' }} animate={{ y: '0%', filter: 'blur(0px)' }} whileHover={reduced ? undefined : { y: -4, skewX: -6 }} transition={{ duration: reduced ? 0 : .52, ease: uiEase, delay: reduced ? 0 : .05 * index }}>{word}</motion.span></span></Fragment>)}</span>
+            initial={reduced ? false : { y: '104%', filter: 'blur(6px)' }} animate={{ y: '0%', filter: 'blur(0px)' }} transition={{ duration: reduced ? 0 : .42, ease: uiEase, delay: reduced ? 0 : .035 * index }}>{word}</motion.span></span></Fragment>)}</span>
           <em aria-hidden="true">{['on', 'cleaner', 'power'].map((word, index) => <Fragment key={word}>{index > 0 && ' '}<span className="hero-word"><motion.span
-            initial={reduced ? false : { y: '104%', filter: 'blur(8px)' }} animate={{ y: '0%', filter: 'blur(0px)' }} whileHover={reduced ? undefined : { y: -3, skewX: 5 }} transition={{ duration: reduced ? 0 : .56, ease: uiEase, delay: reduced ? 0 : .1 + .05 * index }}>{word}</motion.span></span></Fragment>)}</em>
+            initial={reduced ? false : { y: '104%', filter: 'blur(6px)' }} animate={{ y: '0%', filter: 'blur(0px)' }} transition={{ duration: reduced ? 0 : .46, ease: uiEase, delay: reduced ? 0 : .07 + .035 * index }}>{word}</motion.span></span></Fragment>)}</em>
         </h1>
         <div className="hero-cta-row">
           <GlowButton className="open-demo" onClick={() => onLaunch(corridor)}>Enter Control Tower <ArrowRight size={18} /></GlowButton>
           <span className="hero-corridor-label"><MapPin size={15} /> {selected.name}, {selected.countryCode}</span>
         </div>
       </div>
-      <Pipeline />
+      <SystemArchitectureLedger corridor={corridor} onLaunch={onLaunch} />
     </section>
 
     <motion.div {...reveal}>

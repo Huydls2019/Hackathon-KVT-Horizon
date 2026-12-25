@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, LayoutGroup, motion, useMotionValue, useReducedMotion } from 'framer-motion';
-import { ArrowRight, Check, CircleAlert, Fan, GripVertical, Package, Plus, ScanLine, ShieldCheck, Snowflake, Truck, X } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUp, ArrowUpDown, Check, ChevronDown, CircleAlert, Fan, GripVertical, Package, Plus, ScanLine, Search, ShieldCheck, Snowflake, Truck, X } from 'lucide-react';
 import { checkCompatibility, createOrder, getRemainingCapacity, runCompatibilityCase } from '../services/api';
 import type { ShipmentOrder, ShipmentInput, CompatibilityResult, Corridor, PhotoReference, SimulationMode } from '../types/kvt';
 import { ImageUploadField, SamplePhoto } from './ImageUploadField';
 import { ColdChainScene } from './scenes/ColdChainScene';
-import { uiEase, uiSpring } from './motionStyle';
+import { uiEase, uiEaseDrawer, uiSpring } from './motionStyle';
 import { COMPATIBILITY_CASES, ODOR_LABELS } from '../mocks/corridorData';
 
 const zoneLabels = { chilled: '2–6 °C', frozen: '−18 °C' } as const;
@@ -77,9 +77,16 @@ function CargoBay({ truck, remaining, requested, pallets, compatible, scanning, 
       <div className={over ? 'cargo-doors open' : 'cargo-doors'}><i /><i /></div>
     </div>
     <div className="cargo-weight-track" aria-hidden="true">
-      <div className="cargo-fill booked" style={{ width: fill(booked) }} />
-      {proposed > 0 && <motion.div className={compatible ? (matched ? 'cargo-fill booked' : 'cargo-fill proposed') : 'cargo-fill proposed conflict'} style={{ left: fill(booked) }}
-        initial={false} animate={{ width: fill(proposed) }} transition={reduced ? { duration: 0 } : uiSpring} />}
+      <div className="cargo-fill booked" style={{ transform: `scaleX(${Math.min(1, booked / truck.maxPayloadKg)})` }} />
+      {proposed > 0 && (
+        <motion.div
+          className={compatible ? (matched ? 'cargo-fill booked' : 'cargo-fill proposed') : 'cargo-fill proposed conflict'}
+          style={{ left: fill(booked) }}
+          initial={false}
+          animate={{ scaleX: Math.min(1, proposed / truck.maxPayloadKg) }}
+          transition={reduced ? { duration: 0 } : uiSpring}
+        />
+      )}
     </div>
     <div className="cargo-bay-key">
       <span><i />{formatKg.format(booked)} kg</span>
@@ -141,12 +148,40 @@ export function BackhaulBooking({ corridor, orders, mode, busy, onSaved, washTic
   const [error, setError] = useState('');
   const reduced = useReducedMotion();
   const [filter, setFilter] = useState<'all' | 'approved' | 'blocked' | 'outbound'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortKey, setSortKey] = useState<'default' | 'weight' | 'status'>('default');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const pickup = corridor.pickupAreas.find(area => area.id === pickupId) ?? corridor.pickupAreas[0];
   const input: ShipmentInput = { corridorId: corridor.id, cargoName: name, direction: 'backhaul', temperatureZone: zone, odorClass: odor, weightKg: Number(weight), pallets: Number(pallets), packaging: packaging.trim(), doorSensitivity: sensitivity, pickup, destination: corridor.depot, photo };
   const preview = checkCompatibility(input, orders, { washTicketConfirmed });
   const approvedCount = orders.filter(order => order.direction === 'backhaul' && order.compatibility.approved).length;
   const remaining = getRemainingCapacity(corridor.id, orders);
-  const displayed = orders.filter(order => filter === 'all' || (filter === 'outbound' ? order.direction === 'outbound' : order.direction === 'backhaul' && order.compatibility.approved === (filter === 'approved'))).slice().reverse();
+  const statusRank = (order: ShipmentOrder) => (order.direction === 'outbound' ? 1 : order.compatibility.approved ? 2 : 0);
+  const needle = searchQuery.trim().toLowerCase();
+  const filteredOrders = orders.filter(order => {
+    const matchesFilter = filter === 'all' || (filter === 'outbound' ? order.direction === 'outbound' : order.direction === 'backhaul' && order.compatibility.approved === (filter === 'approved'));
+    if (!matchesFilter) return false;
+    if (!needle) return true;
+    return `${order.id} ${order.cargoName} ${ODOR_LABELS[order.odorClass]} ${zoneLabels[order.temperatureZone]} ${order.pickup.name}`.toLowerCase().includes(needle);
+  });
+  const displayed = (sortKey === 'default'
+    ? filteredOrders.slice().reverse()
+    : filteredOrders.slice().sort((a, b) => {
+        const delta = sortKey === 'weight' ? a.weightKg - b.weightKg : statusRank(a) - statusRank(b);
+        return sortDir === 'asc' ? delta : -delta;
+      }));
+
+  function toggleSort(key: 'weight' | 'status') {
+    if (sortKey !== key) {
+      setSortKey(key);
+      setSortDir('desc');
+    } else if (sortDir === 'desc') {
+      setSortDir('asc');
+    } else {
+      setSortKey('default');
+    }
+  }
   const verdict = testResult ?? (submission && { id: submission.id, compatibility: submission.compatibility, detail: `${submission.cargoName} · ${submission.compatibility.reasons[0]}` });
   const awaitingWeight = weight === '' || pallets === '';
 
@@ -321,7 +356,7 @@ export function BackhaulBooking({ corridor, orders, mode, busy, onSaved, washTic
       <section className="panel order-panel" aria-label="Corridor order manifest">
         <div className="panel-top">
           <div className="inline-title">
-            <h2>Corridor orders</h2>
+            <h2>Dispatch manifest</h2>
             <span className="pill green kvt-metric">{approvedCount} matched</span>
           </div>
           <button type="button" className="button primary compact-btn" onClick={() => setDrawerOpen(true)}>
@@ -337,27 +372,97 @@ export function BackhaulBooking({ corridor, orders, mode, busy, onSaved, washTic
               </button>)}
             </div>
           </LayoutGroup>
-          {mode === 'baseline' && <span className="pill orange kvt-metric">Baseline mode</span>}
+          <div className="manifest-search-wrap">
+            <Search size={13} aria-hidden="true" />
+            <input
+              type="search"
+              className="manifest-search-input"
+              aria-label="Search manifest orders"
+              placeholder="Search cargo, ID…"
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+            />
+            {searchQuery && (
+              <button type="button" className="manifest-search-clear" onClick={() => setSearchQuery('')} aria-label="Clear search">
+                <X size={12} />
+              </button>
+            )}
+          </div>
+          {mode === 'baseline' && <span className="pill orange kvt-metric">Baseline</span>}
+        </div>
+        <div className="manifest-head-row kvt-metric" role="row">
+          <span aria-hidden="true" />
+          <span>MANIFEST</span>
+          <button type="button" className="manifest-sort-btn" onClick={() => toggleSort('weight')} aria-label="Sort by weight">
+            LOAD {sortKey === 'weight' ? (sortDir === 'desc' ? <ArrowDown size={11} /> : <ArrowUp size={11} />) : <ArrowUpDown size={11} />}
+          </button>
+          <button type="button" className="manifest-sort-btn align-end" onClick={() => toggleSort('status')} aria-label="Sort by status">
+            STATUS {sortKey === 'status' ? (sortDir === 'desc' ? <ArrowDown size={11} /> : <ArrowUp size={11} />) : <ArrowUpDown size={11} />}
+          </button>
         </div>
         <div className="order-list"><AnimatePresence initial={false} mode="popLayout">
-          {displayed.map(order => <motion.article key={order.id} className={`order-row pointer-drag-source ${submission?.id === order.id ? 'recent-order' : ''}`} layout={reduced ? false : 'position'}
-            onPointerDown={event => { if (!(event.target as HTMLElement).closest('button')) beginPointer(event, forOrder(order)); }}
-            initial={reduced ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: reduced ? 1 : 0, y: reduced ? 0 : -5, transition: { duration: reduced ? 0 : .13 } }} transition={{ duration: reduced ? 0 : .22 }}>
-          <SamplePhoto photo={order.photo} className="order-thumb" />
-          <div className="order-copy">
-            <h3>{order.cargoName}</h3>
-            <p className="kvt-metric">{formatKg.format(order.weightKg)} kg · {order.pallets} plts</p>
-            <div className="row-badges"><span className="pill muted">{zoneLabels[order.temperatureZone]}</span><span className="pill muted">{ODOR_LABELS[order.odorClass]}</span></div>
-            {!order.compatibility.approved && <p className="inline-error">{order.compatibility.reasons[0]}</p>}
-          </div>
-          <div className="order-state">
-            <span className="cargo-pointer-handle" title="Drag into cargo bay" aria-hidden="true"><GripVertical size={15} /></span>
-            <span className={`pill ${order.direction === 'outbound' ? 'muted' : order.compatibility.approved ? 'green' : 'red'}`}>{order.compatibility.approved ? <Check size={12} /> : <X size={12} />}{order.direction === 'outbound' ? 'Outbound' : order.compatibility.approved ? 'Approved' : 'Blocked'}</span>
-            {order.freightSavingsPercent !== null && <small className="inline-success kvt-metric">−{order.freightSavingsPercent}%</small>}
-            <button type="button" className="order-check" aria-label={'Check ' + order.cargoName} disabled={saving || busy || uploading} onClick={() => { void scan(forOrder(order)); }}>Check</button>
-          </div>
-          </motion.article>)}
-          {!displayed.length && <motion.div key="empty" className="empty-state" initial={reduced ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: reduced ? 1 : 0 }} transition={{ duration: reduced ? 0 : .13 }}><Package size={24} /><p>No orders.</p></motion.div>}
+          {displayed.map(order => {
+            const isExpanded = expandedOrderId === order.id;
+            const statusClass = order.direction === 'outbound' ? 'is-outbound' : order.compatibility.approved ? 'is-approved' : 'is-blocked';
+            const statusText = order.direction === 'outbound' ? 'Outbound' : order.compatibility.approved ? 'Approved' : 'Blocked';
+            return (
+              <motion.article
+                key={order.id}
+                className={`manifest-row-wrap ${statusClass}${submission?.id === order.id ? ' recent-order' : ''}${isExpanded ? ' is-expanded' : ''}`}
+                layout={reduced ? false : 'position'}
+                initial={reduced ? false : { opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: reduced ? 1 : 0, y: reduced ? 0 : -4, transition: { duration: reduced ? 0 : 0.13 } }}
+                transition={{ duration: reduced ? 0 : 0.2, ease: uiEase }}
+              >
+                <div
+                  className="manifest-row pointer-drag-source"
+                  onPointerDown={event => { if (!(event.target as HTMLElement).closest('button')) beginPointer(event, forOrder(order)); }}
+                >
+                  <span className="cargo-pointer-handle" title="Drag into cargo bay" aria-hidden="true"><GripVertical size={14} /></span>
+                  <button
+                    type="button"
+                    className="manifest-main-btn"
+                    aria-expanded={isExpanded}
+                    onClick={() => setExpandedOrderId(prev => (prev === order.id ? null : order.id))}
+                  >
+                    <SamplePhoto photo={order.photo} className="manifest-thumb" />
+                    <span className="manifest-copy">
+                      <span className="manifest-title-line">
+                        <strong>{order.cargoName}</strong>
+                        <span className="manifest-id kvt-metric">{order.id}</span>
+                      </span>
+                      <span className="manifest-spec kvt-metric">{zoneLabels[order.temperatureZone]} · {ODOR_LABELS[order.odorClass]}</span>
+                    </span>
+                    <ChevronDown size={13} className="manifest-chevron" aria-hidden="true" />
+                  </button>
+                  <div className="manifest-load kvt-metric">
+                    <strong>{formatKg.format(order.weightKg)} kg</strong>
+                    <small>{order.pallets} plt</small>
+                  </div>
+                  <div className="manifest-status">
+                    <span className={`manifest-state-tag ${statusClass}`}>
+                      <i aria-hidden="true" />
+                      {statusText}
+                      {order.freightSavingsPercent !== null && <small className="kvt-metric">−{order.freightSavingsPercent}%</small>}
+                    </span>
+                    <button type="button" className="order-check" aria-label={'Check ' + order.cargoName} disabled={saving || busy || uploading} onClick={() => { void scan(forOrder(order)); }}>Check</button>
+                  </div>
+                </div>
+                {isExpanded && (
+                  <div className="manifest-drawer">
+                    <div className="manifest-drawer-grid kvt-metric">
+                      <span><small>Pickup</small>{order.pickup.name}</span>
+                      <span><small>Packaging</small>{order.packaging || 'Standard crate'}</span>
+                      <span><small>Door sensitivity</small>{order.doorSensitivity}</span>
+                      <span><small>Rule verdict</small>{order.compatibility.reasons[0] ?? statusText}</span>
+                    </div>
+                  </div>
+                )}
+              </motion.article>
+            );
+          })}
+          {!displayed.length && <motion.div key="empty" className="empty-state" initial={reduced ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: reduced ? 1 : 0 }} transition={{ duration: reduced ? 0 : 0.13 }}><Package size={22} /><p>{needle ? `No orders match “${searchQuery}”.` : 'No orders.'}</p></motion.div>}
         </AnimatePresence></div>
       </section>
     </div>
@@ -366,7 +471,7 @@ export function BackhaulBooking({ corridor, orders, mode, busy, onSaved, washTic
       {drawerOpen && <>
         <motion.div className="drawer-scrim" initial={reduced ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: .18 }} onClick={() => setDrawerOpen(false)} />
         <motion.aside className="custom-load-drawer" role="dialog" aria-modal="true" aria-label="Custom backhaul load"
-          initial={reduced ? false : { x: '100%' }} animate={{ x: 0 }} exit={reduced ? { opacity: 0 } : { x: '100%' }} transition={{ ease: uiEase, duration: reduced ? 0 : .26 }}>
+          initial={reduced ? false : { x: '100%' }} animate={{ x: 0, transition: { ease: uiEaseDrawer, duration: reduced ? 0 : 0.3 } }} exit={reduced ? { opacity: 0 } : { x: '100%', transition: { ease: uiEase, duration: 0.18 } }}>
           <div className="panel-top">
             <h2>Custom backhaul load</h2>
             <button type="button" className="icon-button" aria-label="Close custom load drawer" onClick={() => setDrawerOpen(false)}><X size={17} /></button>

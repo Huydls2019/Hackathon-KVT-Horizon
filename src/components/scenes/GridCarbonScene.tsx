@@ -95,13 +95,13 @@ export function GridCarbonScene({
       return;
     }
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.autoUpdate = false;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
@@ -616,7 +616,7 @@ export function GridCarbonScene({
     }
 
     const loop = startSceneLoop(container, reduced, resize, renderFrame);
-    requestRenderRef.current = loop.invalidate;
+    requestRenderRef.current = () => loop.boost(600);
 
     return () => {
       loop.stop();
