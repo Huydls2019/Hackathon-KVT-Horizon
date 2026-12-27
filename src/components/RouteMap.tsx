@@ -363,11 +363,6 @@ export function RouteMap({
               <line x1="0" y1="50" x2="1.4" y2="50" stroke="currentColor" strokeWidth=".22" />
               <line x1="98.6" y1="50" x2="100" y2="50" stroke="currentColor" strokeWidth=".22" />
             </svg>
-            <span className="map-corner tl" aria-hidden="true" />
-            <span className="map-corner tr" aria-hidden="true" />
-            <span className="map-corner bl" aria-hidden="true" />
-            <span className="map-corner br" aria-hidden="true" />
-            <span className="map-vfx-scan" aria-hidden="true" />
 
             {/* Drag crosshair locked to pointer over map */}
             {draggingScenario && dragOverMap && (
@@ -386,9 +381,6 @@ export function RouteMap({
               <div className="map-corridor-row">
                 <span className="map-corridor-badge"><MapPin size={13} /> {corridor.name}, {corridor.countryCode}</span>
                 <span className="map-coord-hud kvt-metric">{formatCoords(cursorCoords ?? telemetry.location)}</span>
-                <span className="map-coord-hud map-hdg-pill kvt-metric">
-                  HDG {String(Math.round(((telemetry.bearing % 360) + 360) % 360)).padStart(3, '0')}° · {isParked ? 'HUB' : 'RUN'}
-                </span>
               </div>
               <div className="map-chip-row">
                 {(Object.keys(scenarios) as ScenarioId[]).map(id => (

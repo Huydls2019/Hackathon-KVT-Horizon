@@ -61,7 +61,7 @@ export function App() {
   const [soundEnabled, setSoundEnabled] = useState(false);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#eaf3ee' : '#070807');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#f4f6f5' : '#070807');
   }, [theme]);
 
   const [snapshot, setSnapshot] = useState<CorridorSnapshot>();

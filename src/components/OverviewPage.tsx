@@ -185,14 +185,9 @@ function SystemArchitectureLedger({
       onFocus={() => setEngaged(true)}
       onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setEngaged(false); }}
     >
-      <span className="arch-corner tl" aria-hidden="true" />
-      <span className="arch-corner tr" aria-hidden="true" />
-      <span className="arch-corner bl" aria-hidden="true" />
-      <span className="arch-corner br" aria-hidden="true" />
 
       <figcaption className="arch-head">
         <div className="arch-head-left">
-          <span className="arch-eyebrow kvt-metric">SYSTEM ARCHITECTURE</span>
           <h2 id="pipeline-title" className="arch-corridor-spec kvt-metric">
             {selectedCorridor.name} {selectedCorridor.countryCode} · {selectedCorridor.averageCarbonGrams} g/kWh
           </h2>

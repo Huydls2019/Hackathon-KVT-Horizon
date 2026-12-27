@@ -1,0 +1,69 @@
+/* Refinement layer: flat hierarchy, hairlines, tabular data. */
+html { --radius: 6px; --panel-radius: 4px; --shadow: none; --surface-highlight: none; }
+html body { font-variant-numeric: tabular-nums; }
+html :is(.ambient-canvas) { display: none; }
+html .hero-copy em { color: var(--muted); }
+/* tabs: one underline treatment in both themes */
+html .tab-inner .tower-tab { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+html .tab-inner .tower-tab.is-active { background: transparent; box-shadow: inset 0 -2px 0 var(--ink); color: var(--ink); }
+html .tower-tab-meta { background: transparent; border: 0; color: var(--muted); }
+html .map-chip-row .scenario-chip, html .map-corridor-badge, html .map-coord-hud { border-radius: var(--panel-radius); box-shadow: none; }
+html .map-coord-hud { border: 0; }
+html :is(button, a, input, select, textarea):focus-visible { outline: 2px solid var(--sage); outline-offset: 2px; }
+html :is(table, dl) :is(td, th, dd) { font-variant-numeric: tabular-nums lining-nums; }
+
+/* === Pro layer: colour and motion. Animates transform and opacity only. === */
+:root:root[data-theme="dark"] {
+  --paper: #070b14; --surface: #0e1524; --wash: #172136; --line: #243149;
+  --ink: #f3f6fc; --muted: #a3b1c9; --pine: #5ff0c0; --pine-hover: #86f7d2; --pine-text: #04140f;
+  --sage: #5ff0c0; --sage-soft: #10362f; --ochre: #ffc25c; --ochre-ink: #ffd28a; --ochre-soft: #352a17;
+  --fx-a: rgb(72 118 255 / .20); --fx-b: rgb(46 230 170 / .15);
+}
+:root:root[data-theme="light"] {
+  --paper: #f5f7fc; --surface: #ffffff; --wash: #e9eef8; --line: #d5ddec;
+  --ink: #0b1430; --muted: #47536f; --pine: #0a7a58; --pine-hover: #075e44; --pine-text: #ffffff;
+  --sage: #087252; --sage-soft: #d8f3e8;
+  --fx-a: rgb(72 118 255 / .13); --fx-b: rgb(16 190 135 / .13);
+}
+/* aurora: soft radial gradients drifting by transform, no blur filter */
+html body::before, html body::after { content: ""; position: fixed; z-index: 0; width: 80vmax; height: 80vmax; border-radius: 50%; pointer-events: none; }
+html body::before { top: -40vmax; left: -25vmax; background: radial-gradient(closest-side, var(--fx-a), transparent); animation: fx-drift 18s ease-in-out infinite alternate; }
+html body::after { right: -35vmax; bottom: -45vmax; background: radial-gradient(closest-side, var(--fx-b), transparent); animation: fx-drift 23s ease-in-out -7s infinite alternate-reverse; }
+html #root { position: relative; z-index: 1; }
+.fx-glow { position: fixed; top: -240px; left: -240px; width: 480px; height: 480px; z-index: 0; pointer-events: none; background: radial-gradient(closest-side, var(--fx-b), transparent); transition: transform .5s var(--ease-out); }
+@keyframes fx-drift { to { transform: translate3d(14vmax, 9vmax, 0) scale(1.15); } }
+@keyframes fx-rise { from { opacity: 0; translate: 0 22px; } }
+@keyframes fx-grow { from { transform: scaleX(0); } }
+@keyframes fx-sheen { 0%, 65% { transform: translateX(-130%); } 100% { transform: translateX(130%); } }
+@keyframes fx-pan { to { background-position: -200% 0; } }
+
+html .hero-copy h1 { animation: fx-rise .8s var(--ease-out) backwards; }
+html .hero-copy em { background: linear-gradient(100deg, var(--sage), #4f8cff, var(--sage)) 0 0 / 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: fx-pan 7s linear infinite; }
+html .hero-cta-row { animation: fx-rise .8s .15s var(--ease-out) backwards; }
+html .arch-rows > * { animation: fx-rise .55s var(--ease-out) backwards; transition: transform .2s var(--ease-out); }
+html .arch-rows > :nth-child(2) { animation-delay: .08s; }
+html .arch-rows > :nth-child(3) { animation-delay: .16s; }
+html .arch-rows > :nth-child(4) { animation-delay: .24s; }
+html .arch-rows > :nth-child(5) { animation-delay: .32s; }
+html :is(.panel, .impact-kpi) { animation: fx-rise .6s var(--ease-out) backwards; }
+html .impact-kpi:nth-child(2) { animation-delay: .08s; }
+html .impact-kpi:nth-child(3) { animation-delay: .16s; }
+html .impact-kpi:nth-child(4) { animation-delay: .24s; }
+html .impact-kpi-track > * { transform-origin: left; animation: fx-grow 1.1s .3s var(--ease-out) backwards; }
+
+html :is(.button:not(.secondary), .hero-cta-row button) { position: relative; overflow: hidden; }
+html :is(.button:not(.secondary), .hero-cta-row button)::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / .45), transparent 65%); animation: fx-sheen 4.5s ease-in-out infinite; }
+html button { transition: transform .18s var(--ease-out), opacity .18s, background-color .18s, border-color .18s, color .18s; }
+html button:active:not(:disabled) { scale: .96; }
+@media (hover: hover) {
+  html :is(.button, .hero-cta-row button):hover:not(:disabled) { transform: translateY(-2px); }
+  html .arch-rows > :hover { transform: translateX(6px); }
+}
+@supports (animation-timeline: view()) {
+  html .overview-page section ~ section { animation: fx-rise linear both; animation-timeline: view(); animation-range: entry 0% entry 35%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html *, html *::before, html *::after { animation: none !important; transition: none !important; }
+  .fx-glow { display: none; }
+}
+:root:root .hero-copy em { color: transparent; }

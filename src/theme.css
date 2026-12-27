@@ -1,13 +1,13 @@
 :root {
   color-scheme: light;
-  --paper: #eaf3ee;
-  --surface: #f9fcfa;
-  --wash: #dcebe3;
-  --line: #c2d6cb;
+  --paper: #f4f6f5;
+  --surface: #ffffff;
+  --wash: #eaeeec;
+  --line: #d3dad6;
   --grid-line: rgb(15 42 28 / .07);
   --grid-sub: rgb(15 42 28 / .035);
   --ink: #0f1c15;
-  --muted: #3b5246;
+  --muted: #47554e;
   --pine: #123d28;
   --pine-hover: #0b291b;
   --pine-text: #f9fcfa;
