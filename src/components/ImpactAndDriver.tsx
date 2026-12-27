@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { animate, AnimatePresence, motion, useMotionValue, useReducedMotion, useTransform } from 'framer-motion';
-import { ArrowDownToLine, ArrowDownRight, ArrowRight, ArrowUpRight, BatteryFull, Check, ClipboardCopy, ClipboardList, Leaf, MapPin, Signal, Truck, X } from 'lucide-react';
-import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { ArrowDownToLine, ArrowDownRight, ArrowRight, ArrowUpRight, BatteryFull, Check, ClipboardCopy, MapPin, Signal, Truck, X } from 'lucide-react';
 import { DRIVER_STAGES, ENERGY_MODEL, WTW_G_PER_TKM } from '../mocks/corridorData';
 import { submitDriverCheckIn } from '../services/api';
 import type { Corridor, DriverCheckIn, ImpactKPIs, MissionStageId, PhotoReference, ShipmentOrder, SimulationMode } from '../types/kvt';
-import { ImageUploadField, SamplePhoto } from './ImageUploadField';
+import { ImageUploadField } from './ImageUploadField';
 import { AnimatedCounter } from './MotionPrimitives';
 import { ColdChainScene } from './scenes/ColdChainScene';
 import { copyShiftBrief } from './shiftBrief';
@@ -116,21 +115,88 @@ export function ImpactAndDriver({ corridor, mode, baseline, optimized, checkIns,
   const { economics } = corridor;
   const local = (amount: number) => amount.toLocaleString('en-US');
   const hasFreightEstimate = baseline.referencePmFreightCo2eKg !== null && optimized.referencePmFreightCo2eKg !== null;
-  const chart = [
-    ...(hasFreightEstimate ? [{ name: 'Reference PM CO₂e (kg)', unit: 'kg CO₂e', Baseline: baseline.referencePmFreightCo2eKg, KVT: optimized.referencePmFreightCo2eKg }] : []),
-    { name: `Cooling cost (k${economics.currency})`, unit: `k${economics.currency}/day`, Baseline: baseline.operatingCostLocal / 1000, KVT: optimized.operatingCostLocal / 1000 },
-  ];
   const emptyDelta = baseline.emptyBackhaulPercent === null || optimized.emptyBackhaulPercent === null ? null : (baseline.emptyBackhaulPercent - optimized.emptyBackhaulPercent).toFixed(1);
   const netSavedRatio = baseline.operatingCostLocal > 0 ? Math.min(1, metrics.energySavingsLocal / baseline.operatingCostLocal * 2.2) : 0;
 
   const kpis = [
-    { label: 'Diesel cut', value: metrics.coolingDieselReductionPercent, suffix: '%', decimals: 0, delta: `−${baseline.coolingDieselLitres - optimized.coolingDieselLitres} L/d`, direction: 'down' as const, detail: `${metrics.coolingDieselLitres} L/day`, ratio: (metrics.coolingDieselReductionPercent ?? 0) / 100 },
-    { label: 'Empty backhaul', value: metrics.emptyBackhaulPercent, suffix: '%', decimals: 1, delta: emptyDelta === null ? '' : `−${emptyDelta} pp`, direction: 'down' as const, detail: emptyDelta === null ? 'No lane data' : 'Weighted lanes', ratio: (metrics.emptyBackhaulPercent ?? 0) / 100 },
-    { label: 'SME freight cut', value: metrics.freightSavingsPercent, suffix: '%', decimals: 0, delta: `${optimized.matchedBackhauls} matched`, direction: 'up' as const, detail: `${local(economics.freightBaseline)} → ${local(economics.freightOptimized)}`, ratio: (metrics.freightSavingsPercent ?? 0) / 100 },
-    { label: `Net saved (${economics.currency}/d)`, value: metrics.energySavingsLocal, suffix: '', decimals: 0, delta: `≈ $${economics.approximateNetEnergySavingsUsd.toFixed(1)}/d`, direction: 'up' as const, detail: `${local(metrics.grossDieselSavingsLocal)} − ${local(metrics.shorePowerCostLocal)}`, ratio: netSavedRatio },
+    {
+      label: 'Cooling diesel saved',
+      value: metrics.coolingDieselReductionPercent,
+      prefix: '',
+      suffix: '%',
+      decimals: 0,
+      delta: `−${baseline.coolingDieselLitres - optimized.coolingDieselLitres} L/d`,
+      direction: 'down' as const,
+      detail: `${baseline.coolingDieselLitres} → ${metrics.coolingDieselLitres} L/day`,
+      ratio: (metrics.coolingDieselReductionPercent ?? 0) / 100,
+    },
+    {
+      label: 'Empty return miles',
+      value: metrics.emptyBackhaulPercent,
+      prefix: '',
+      suffix: '%',
+      decimals: 1,
+      delta: emptyDelta === null ? '' : `−${emptyDelta} pp`,
+      direction: 'down' as const,
+      detail: emptyDelta === null ? 'Reference benchmark' : 'Down from 50% baseline',
+      ratio: (metrics.emptyBackhaulPercent ?? 0) / 100,
+    },
+    {
+      label: 'Farm shipping cost',
+      value: metrics.freightSavingsPercent,
+      prefix: metrics.freightSavingsPercent > 0 ? '−' : '',
+      suffix: '%',
+      decimals: 0,
+      delta: `${optimized.matchedBackhauls} farms`,
+      direction: 'down' as const,
+      detail: `${local(economics.freightBaseline)} → ${local(economics.freightOptimized)} ${economics.currency}`,
+      ratio: (metrics.freightSavingsPercent ?? 0) / 100,
+    },
+    {
+      label: 'Net energy savings',
+      value: metrics.energySavingsLocal,
+      prefix: '',
+      suffix: ` ${economics.currency}`,
+      decimals: 0,
+      delta: `≈ $${economics.approximateNetEnergySavingsUsd.toFixed(1)}/d`,
+      direction: 'up' as const,
+      detail: `After ${ENERGY_MODEL.shorePowerKwh} kWh shore power`,
+      ratio: netSavedRatio,
+    },
   ];
 
-  const clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: corridor.timeZone });
+  const comparisonRows = [
+    {
+      id: 'diesel',
+      title: 'Daily cooling diesel',
+      subtitle: 'Shore-power pre-cooling (10:00–14:00) cuts diesel generator burn',
+      baselineValue: `${baseline.coolingDieselLitres} L/day`,
+      optimizedValue: `${optimized.coolingDieselLitres} L/day`,
+      optimizedRatio: Math.min(1, optimized.coolingDieselLitres / Math.max(1, baseline.coolingDieselLitres)),
+      badge: `−${optimized.coolingDieselReductionPercent}%`,
+    },
+    {
+      id: 'cost',
+      title: 'Daily cooling energy cost',
+      subtitle: `Diesel savings minus ${ENERGY_MODEL.shorePowerKwh} kWh midday shore power`,
+      baselineValue: `${local(baseline.operatingCostLocal)} ${economics.currency}`,
+      optimizedValue: `${local(optimized.operatingCostLocal)} ${economics.currency}`,
+      optimizedRatio: Math.min(1, optimized.operatingCostLocal / Math.max(1, baseline.operatingCostLocal)),
+      badge: `Save ${local(optimized.energySavingsLocal)} ${economics.currency}/d`,
+    },
+    {
+      id: 'co2',
+      title: 'Freight CO₂ intensity (GLEC v3)',
+      subtitle: hasFreightEstimate
+        ? `1 consolidated e-TRU replacing fragmented small vans · ${baseline.referencePmFreightCo2eKg} → ${optimized.referencePmFreightCo2eKg} kg CO₂e`
+        : '1 consolidated e-TRU replacing fragmented small vans',
+      baselineValue: `${WTW_G_PER_TKM.fragmentedVan} g/tkm`,
+      optimizedValue: `${WTW_G_PER_TKM.consolidatedRigid} g/tkm`,
+      optimizedRatio: Math.min(1, WTW_G_PER_TKM.consolidatedRigid / WTW_G_PER_TKM.fragmentedVan),
+      badge: `−${Math.round((1 - WTW_G_PER_TKM.consolidatedRigid / WTW_G_PER_TKM.fragmentedVan) * 100)}% CO₂e/tkm`,
+    },
+  ];
+
   const timeZoneLabel = corridor.id === 'jeju' ? 'KST' : 'ICT';
   const completedStages = new Set(checkIns.map(checkIn => checkIn.stageId));
   const activeStage = DRIVER_STAGES.find(item => item.id === missionStageId) ?? DRIVER_STAGES[0];
@@ -170,7 +236,6 @@ export function ImpactAndDriver({ corridor, mode, baseline, optimized, checkIns,
         <div className="panel-top">
           <div className="inline-title">
             <h2>Impact summary</h2>
-            <span className="pill muted kvt-metric"><Leaf size={13} /> Estimates</span>
           </div>
           <div className="impact-header-actions">
             <button
@@ -208,7 +273,7 @@ export function ImpactAndDriver({ corridor, mode, baseline, optimized, checkIns,
             <span>{kpi.label}</span>
             <div className="impact-kpi-value">
               <strong>{kpi.value === null ? <span className="kvt-metric" aria-label="Unavailable">—</span>
-                : <AnimatedCounter value={kpi.value} decimals={Number.isInteger(kpi.value) ? 0 : kpi.decimals} suffix={kpi.suffix} />}</strong>
+                : <AnimatedCounter value={kpi.value} prefix={kpi.prefix} decimals={Number.isInteger(kpi.value) ? 0 : kpi.decimals} suffix={kpi.suffix} />}</strong>
               {kpi.value !== null && <span className={`impact-delta kvt-metric ${isOptimized ? 'is-optimized' : ''}`}>{isOptimized && <Direction size={12} />}{isOptimized ? kpi.delta : 'Baseline'}</span>}
             </div>
             <small className="kvt-metric">{kpi.detail}</small>
@@ -216,65 +281,56 @@ export function ImpactAndDriver({ corridor, mode, baseline, optimized, checkIns,
           </div>;
         })}</div>
 
-        <div className="impact-chart-title">
-          <h3>{hasFreightEstimate ? `PM emissions (${optimized.referenceOrderCount}/${optimized.matchedBackhauls} orders) & cooling cost` : 'Cooling cost · PM emissions unavailable'}</h3>
-          <div className="chart-legend"><span><i className="legend-chip slate" /> Baseline</span><span><i className="legend-chip green" /> KVT</span></div>
+        <div className="impact-compare" aria-label="Baseline versus KVT Optimized comparison">
+          <div className="impact-compare-head">
+            <h3>Baseline vs KVT Optimized</h3>
+            <div className="chart-legend">
+              <span><i className="legend-chip slate" /> Baseline</span>
+              <span><i className="legend-chip green" /> KVT</span>
+            </div>
+          </div>
+          <div className="impact-compare-list">
+            {comparisonRows.map(row => (
+              <div key={row.id} className="impact-compare-row">
+                <div className="impact-compare-meta">
+                  <div>
+                    <strong>{row.title}</strong>
+                    <small>{row.subtitle}</small>
+                  </div>
+                  <span className={`pill kvt-metric ${isOptimized ? 'green' : 'muted'}`}>{row.badge}</span>
+                </div>
+                <div className="impact-compare-bars">
+                  <div className={`impact-bar-line${!isOptimized ? ' is-active' : ''}`}>
+                    <span className="impact-bar-label">Baseline</span>
+                    <div className="impact-bar-track" aria-hidden="true">
+                      <span
+                        className="impact-bar-fill baseline"
+                        style={{ transform: 'scaleX(1)' }}
+                      />
+                    </div>
+                    <strong className="kvt-metric impact-bar-value">{row.baselineValue}</strong>
+                  </div>
+                  <div className={`impact-bar-line${isOptimized ? ' is-active' : ''}`}>
+                    <span className="impact-bar-label">KVT</span>
+                    <div className="impact-bar-track" aria-hidden="true">
+                      <span
+                        className="impact-bar-fill optimized"
+                        style={{ transform: `scaleX(${row.optimizedRatio})` }}
+                      />
+                    </div>
+                    <strong className="kvt-metric impact-bar-value">{row.optimizedValue}</strong>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
-        <div className="impact-chart"><ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
-          <BarChart key={corridor.id + mode} data={chart} margin={{ top: 12, right: 20, bottom: 2, left: 0 }} barGap={10}>
-            <CartesianGrid vertical={false} stroke="var(--line)" strokeDasharray="4 4" />
-            <XAxis dataKey="name" tick={{ fill: 'var(--muted)', fontSize: 11, fontFamily: 'var(--font-metric)' }} axisLine={false} tickLine={false} tickMargin={8} />
-            <YAxis tick={{ fill: 'var(--muted)', fontSize: 11, fontFamily: 'var(--font-metric)' }} axisLine={false} tickLine={false} width={34} />
-            <Tooltip cursor={{ fill: 'var(--wash)' }} contentStyle={{ background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 10 }} labelStyle={{ color: 'var(--ink)' }} itemStyle={{ color: 'var(--ink)' }} formatter={(value, name, entry) => [`${value} ${entry.payload.unit}`, name]} />
-            <Bar dataKey="Baseline" radius={[6,6,0,0]} maxBarSize={64} isAnimationActive={!reduced} animationDuration={550}>{chart.map(row => <Cell key={row.name} className="impact-bar" fill="var(--terracotta)" fillOpacity={isOptimized ? .52 : 1} />)}</Bar>
-            <Bar dataKey="KVT" radius={[6,6,0,0]} maxBarSize={64} isAnimationActive={!reduced} animationDuration={550}>{chart.map(row => <Cell key={row.name} className="impact-bar" fill="var(--sage)" fillOpacity={isOptimized ? 1 : .52} />)}</Bar>
-          </BarChart>
-        </ResponsiveContainer></div>
 
         <div className="impact-foot">
-          <details className="calculation-notes"><summary>Formula</summary>
+          <details className="calculation-notes"><summary>How it&apos;s calculated</summary>
             <small className="kvt-metric">{local(optimized.grossDieselSavingsLocal)} diesel − {local(optimized.shorePowerCostLocal)} shore ({ENERGY_MODEL.shorePowerKwh} kWh × {local(economics.middayPerKwh)}) · {optimized.methodology}</small>
           </details>
         </div>
-      </section>
-
-      <section className="panel audit-panel">
-        <div className="panel-top">
-          <div className="inline-title"><ClipboardList size={17} /><h2>Audit ledger</h2></div>
-          <span className="pill green kvt-metric">{checkIns.length} / 4 logged</span>
-        </div>
-        <div className="audit-ledger">
-          <div className="audit-ledger-head kvt-metric" aria-hidden="true">
-            <span>TIME</span>
-            <span>STAGE</span>
-            <span>WASH</span>
-            <span>OK</span>
-          </div>
-          <AnimatePresence initial={false}>
-            {checkIns.map(checkIn => (
-              <motion.article
-                key={checkIn.id}
-                className="audit-ledger-row"
-                initial={reduced ? false : { opacity: 0, x: -8 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={reduced ? { duration: 0 } : { duration: 0.2, ease: uiEase }}
-              >
-                <time className="kvt-metric audit-time" dateTime={checkIn.recordedAt}>
-                  {clock.format(new Date(checkIn.recordedAt))} {timeZoneLabel}
-                </time>
-                <div className="audit-stage-cell">
-                  <SamplePhoto photo={checkIn.photo} className="audit-thumb-sm" />
-                  <strong>{DRIVER_STAGES.find(item => item.id === checkIn.stageId)?.label}</strong>
-                </div>
-                <span className={`audit-wash kvt-metric${checkIn.washTicketConfirmed ? ' ok' : ''}`}>
-                  {checkIn.washTicketConfirmed ? 'FSMA OK' : '—'}
-                </span>
-                <span className="audit-ok" aria-label="Verified"><Check size={13} /></span>
-              </motion.article>
-            ))}
-          </AnimatePresence>
-        </div>
-        {!checkIns.length && <p className="audit-empty">No check-ins logged.</p>}
       </section>
     </div>
 

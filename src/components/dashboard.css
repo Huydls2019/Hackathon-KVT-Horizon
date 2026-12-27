@@ -578,44 +578,30 @@
 .impact-delta.is-optimized { color: var(--sage); }
 .impact-kpi-track { height: 3px; background: var(--wash); margin-top: 6px; }
 .impact-kpi-track i { display: block; height: 100%; transform-origin: left; background: var(--sage); }
-.impact-chart-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; padding: 8px 12px 0; }
-.impact-chart-title h3 { font-size: 15px; }
-.impact-chart { height: clamp(165px, 25vh, 240px); }
-.impact-foot { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--line); }
+.impact-compare { display: grid; gap: 10px; padding: 12px 13px; }
+.impact-compare-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.impact-compare-head h3 { font-size: 14.5px; letter-spacing: -.015em; }
+.impact-compare-list { display: grid; gap: 10px; }
+.impact-compare-row { display: grid; gap: 6px; padding-top: 9px; border-top: 1px solid var(--line); }
+.impact-compare-row:first-child { padding-top: 0; border-top: 0; }
+.impact-compare-meta { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.impact-compare-meta strong { display: block; font-size: 13px; color: var(--ink); line-height: 1.25; }
+.impact-compare-meta small { display: block; margin-top: 1px; font-size: 11.5px; color: var(--muted); }
+.impact-compare-bars { display: grid; gap: 4px; }
+.impact-bar-line { display: grid; grid-template-columns: 54px minmax(0, 1fr) 104px; align-items: center; gap: 8px; opacity: .68; transition: opacity 180ms var(--ease-out); }
+.impact-bar-line.is-active { opacity: 1; }
+.impact-bar-label { font-size: 11px; font-weight: 600; color: var(--muted); }
+.impact-bar-track { position: relative; height: 8px; border-radius: 999px; background: var(--wash); overflow: hidden; }
+.impact-bar-fill { display: block; width: 100%; height: 100%; border-radius: inherit; transform-origin: left; transition: transform 240ms var(--ease-out); }
+.impact-bar-fill.baseline { background: var(--terracotta); }
+.impact-bar-fill.optimized { background: var(--sage); }
+.impact-bar-value { font-size: 11.5px; font-weight: 700; color: var(--ink); text-align: end; white-space: nowrap; }
+.impact-foot { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; padding: 8px 13px; border-top: 1px solid var(--line); }
 .impact-foot small { display: block; font-size: 11px; margin-top: 4px; color: var(--muted); }
 .calculation-notes { color: var(--muted); font-size: 12px; }
 .legend-chip { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--terracotta); }
 .legend-chip.green { background: var(--sage); }
 .impact-header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.audit-ledger { max-height: 156px; overflow: auto; }
-.audit-ledger-head, .audit-ledger-row {
-  display: grid;
-  grid-template-columns: 82px minmax(0, 1fr) 72px 28px;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-}
-.audit-ledger-head {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  border-bottom: 1px solid var(--line);
-  background: var(--paper);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: var(--muted);
-}
-.audit-ledger-row { border-bottom: 1px solid var(--line); font-size: 12px; }
-.audit-ledger-row:last-child { border-bottom: 0; }
-.audit-time { font-size: 11px; color: var(--muted); white-space: nowrap; }
-.audit-stage-cell { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.audit-stage-cell strong { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.audit-thumb-sm { width: 26px; height: 26px; border-radius: 4px; flex-shrink: 0; }
-.audit-wash { font-size: 11px; color: var(--muted); white-space: nowrap; }
-.audit-wash.ok { color: var(--sage); font-weight: 700; }
-.audit-ok { display: grid; place-items: center; color: var(--sage); }
-.audit-empty { padding: 10px 12px; color: var(--muted); font-size: 12px; }
 
 .phone-shell { background: #232621; padding: 6px; border: 1px solid #454a42; border-radius: 28px; width: min(100%, 348px); justify-self: center; box-shadow: var(--shadow); }
 .phone-screen { background: var(--surface); border-radius: 22px; padding: 9px 12px 7px; }
@@ -674,24 +660,23 @@
   .manifest-status { flex-direction: column; align-items: flex-end; gap: 2px; }
   .manifest-drawer { padding-left: 12px; }
   .manifest-drawer-grid { grid-template-columns: 1fr; }
-  .audit-ledger-head, .audit-ledger-row { grid-template-columns: 70px minmax(0, 1fr) 56px 22px; gap: 6px; padding-inline: 9px; }
+  .impact-bar-line { grid-template-columns: 48px minmax(0, 1fr) 88px; gap: 6px; }
 }
 /* Compositor-only non-blocking panel stagger inside active Tower slot */
 @keyframes tower-surface-in {
   from { opacity: 0; transform: translate3d(0, 8px, 0) scale(.992); }
   to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
-.tab-slot.is-active:not(.no-motion) :is(.celestial-panel, .cause-effect-grid > .ce-card, .booking-form, .order-panel, .impact-panel, .audit-panel, .phone-shell) {
+.tab-slot.is-active:not(.no-motion) :is(.celestial-panel, .cause-effect-grid > .ce-card, .booking-form, .order-panel, .impact-panel, .phone-shell) {
   animation: tower-surface-in 240ms var(--ease-out) both;
 }
 .tab-slot.is-active:not(.no-motion) .cause-effect-grid > .ce-card:nth-child(2) { animation-delay: 45ms; }
 .tab-slot.is-active:not(.no-motion) .cause-effect-grid > .ce-card:nth-child(3) { animation-delay: 80ms; }
 .tab-slot.is-active:not(.no-motion) .order-panel { animation-delay: 50ms; }
-.tab-slot.is-active:not(.no-motion) .audit-panel { animation-delay: 45ms; }
 .tab-slot.is-active:not(.no-motion) .phone-shell { animation-delay: 80ms; }
 
 @media (prefers-reduced-motion: reduce) {
   .scan-beam, .rig-turbine.spinning, .rig-conduit, .rig-pylon-pulse, .fan-spin, .rig-cooling { animation: none; }
-  .tab-slot.is-active :is(.celestial-panel, .cause-effect-grid > .ce-card, .booking-form, .order-panel, .impact-panel, .audit-panel, .phone-shell) { animation: none; }
-  .gauge-arc-fill, .compare-fill { transition: none; }
+  .tab-slot.is-active :is(.celestial-panel, .cause-effect-grid > .ce-card, .booking-form, .order-panel, .impact-panel, .phone-shell) { animation: none; }
+  .gauge-arc-fill, .compare-fill, .impact-bar-fill, .impact-bar-line { transition: none; }
 }
