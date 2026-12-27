@@ -351,6 +351,10 @@
 
 .ce-rig { border-block: 1px solid var(--line); border-inline: 0; border-radius: 0; padding: 0; background: var(--paper); color: var(--pine); overflow: hidden; position: relative; height: 96px; }
 .ce-rig-media { background: #0b0e0c; }
+.ce-rig-media.tone-peak .ce-3d-img { filter: grayscale(0.55) brightness(0.76); }
+.ce-source-tag { position: absolute; left: 8px; bottom: 8px; z-index: 2; padding: 3px 8px; border-radius: 5px; border: 1px solid var(--line); background: rgb(16 19 22 / 0.88); color: #eef1f3; font-size: 10.5px; font-weight: 700; pointer-events: none; }
+.ce-source-tag.tone-solar { border-color: var(--sage); color: #85cbb9; }
+.ce-source-tag.tone-peak { border-color: var(--terracotta); color: #f1a48e; }
 .ce-3d-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
 .tab2-three-stage { min-height: 96px !important; height: 96px; }
 .ce-rig.tone-solar { color: var(--ochre-ink); }

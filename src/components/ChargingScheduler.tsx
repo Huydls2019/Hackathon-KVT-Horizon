@@ -57,13 +57,16 @@ function tariffProjection(start: number, { economics }: Corridor) {
 }
 
 function PowerSourceVisual({ signal }: { signal: GridSignal }) {
-  const src =
-    signal === 'peak'
-      ? `${import.meta.env.BASE_URL}3d-convoy-comparison.jpg`
-      : `${import.meta.env.BASE_URL}3d-depot-shorepower.jpg`;
+  const badgeText =
+    signal === 'solar'
+      ? 'Solar / wind surplus · Charge now'
+      : signal === 'peak'
+        ? 'Peak fossil grid · Avoid charging'
+        : 'Standard grid mix';
   return (
     <div className={`ce-rig ce-rig-media tone-${signal}`}>
-      <img src={src} alt="" className="ce-3d-img" />
+      <img src={`${import.meta.env.BASE_URL}3d-depot-shorepower.jpg`} alt="Shore-power renewable grid hub" className="ce-3d-img" />
+      <span className={`ce-source-tag kvt-metric tone-${signal}`}>{badgeText}</span>
     </div>
   );
 }
@@ -335,7 +338,7 @@ export function ChargingScheduler({ corridor, mode, isActiveTab }: { corridor: C
           <div className="ce-head">
             <span className="kvt-metric ce-step">Power source</span>
             <span className={`pill kvt-metric ${signal === 'solar' ? 'green' : signal === 'peak' ? 'red' : 'muted'}`}>
-              {signal === 'solar' ? 'Surplus' : signal === 'peak' ? 'Peak' : 'Grid'}
+              {signal === 'solar' ? 'Clean surplus' : signal === 'peak' ? 'Peak · Avoid' : 'Standard grid'}
             </span>
           </div>
           <AnimatePresence mode="popLayout" initial={false}>
@@ -351,10 +354,14 @@ export function ChargingScheduler({ corridor, mode, isActiveTab }: { corridor: C
           </AnimatePresence>
           <div className="ce-foot">
             <strong className="kvt-metric">{carbonRange} g/kWh</strong>
-            <span className="pill green kvt-metric">
-              {corridor.id === 'jeju'
-                ? `${formatter.format(JEJU_CURTAILMENT_MWH[2024])} MWh wind`
-                : '15–25% solar'}
+            <span className={`pill kvt-metric ${signal === 'solar' ? 'green' : signal === 'peak' ? 'red' : 'muted'}`}>
+              {signal === 'solar'
+                ? corridor.id === 'jeju'
+                  ? `${formatter.format(JEJU_CURTAILMENT_MWH[2024])} MWh wind`
+                  : '15–25% midday solar'
+                : signal === 'peak'
+                  ? 'High fossil load'
+                  : 'Regular grid mix'}
             </span>
           </div>
         </article>
