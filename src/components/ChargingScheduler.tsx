@@ -57,6 +57,19 @@ function tariffProjection(start: number, { economics }: Corridor) {
 }
 
 function PowerSourceVisual({ signal }: { signal: GridSignal }) {
+  const base = import.meta.env.BASE_URL;
+  const src =
+    signal === 'solar'
+      ? `${base}3d-grid-surplus.jpg`
+      : signal === 'peak'
+        ? `${base}3d-grid-peak.jpg`
+        : `${base}3d-grid-standard.jpg`;
+  const alt =
+    signal === 'solar'
+      ? '3D diorama of solar and wind surplus cold-storage depot charging e-TRU trucks'
+      : signal === 'peak'
+        ? '3D diorama of evening peak thermal substation beside idle cold-storage depot'
+        : '3D diorama of cold-storage depot connected to standard utility grid mix';
   const badgeText =
     signal === 'solar'
       ? 'Solar / wind surplus · Charge now'
@@ -65,7 +78,7 @@ function PowerSourceVisual({ signal }: { signal: GridSignal }) {
         : 'Standard grid mix';
   return (
     <div className={`ce-rig ce-rig-media tone-${signal}`}>
-      <img src={`${import.meta.env.BASE_URL}3d-depot-shorepower.jpg`} alt="Shore-power renewable grid hub" className="ce-3d-img" />
+      <img src={src} alt={alt} className="ce-3d-img" />
       <span className={`ce-source-tag kvt-metric tone-${signal}`}>{badgeText}</span>
     </div>
   );

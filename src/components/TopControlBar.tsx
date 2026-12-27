@@ -59,13 +59,6 @@ export function TopControlBar({ tab, corridor, mode, busy, onTab, onCorridor, on
   const group = useId();
   const towerVisible = view === 'control-tower';
 
-  const tabMeta: Record<TabId, string> = {
-    routing: corridor === 'jeju' ? '18.6 km loop' : 'Urban e-TRU',
-    energy: '24 h',
-    booking: '8 plt · 2–6 °C',
-    impact: mode === 'optimized' ? '−40% diesel' : 'Baseline',
-  };
-
   function onTabsKey(event: KeyboardEvent<HTMLDivElement>) {
     const current = tabs.findIndex(item => item.id === tab);
     const next = ({ ArrowLeft: current - 1, ArrowRight: current + 1, Home: 0, End: tabs.length - 1 } as Record<string, number>)[event.key];
@@ -146,7 +139,6 @@ export function TopControlBar({ tab, corridor, mode, busy, onTab, onCorridor, on
               >
                 <span className="tower-tab-icon" aria-hidden="true"><Icon size={15} /></span>
                 <span className="tower-tab-label">{label}</span>
-                <span className="tower-tab-meta kvt-metric" aria-hidden="true">{tabMeta[id]}</span>
               </button>
             );
           })}
