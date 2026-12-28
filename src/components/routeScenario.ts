@@ -40,20 +40,6 @@ export async function getRoadRoute(points: Coordinates[], signal?: AbortSignal):
   if (!route || route.geometry.coordinates.length < 2) throw new Error('No drivable road route found for this pickup.');
   const waypoints = (payload.waypoints ?? []).map(({ location: [lon, lat] }) => [lat, lon] as Coordinates);
   const path = route.geometry.coordinates.map(([lon, lat]) => [lat, lon] as Coordinates);
-  // OSRM can simplify geometry around a waypoint. Put each exact snapped
-  // waypoint back into the line so the rendered route touches its marker.
-  for (const waypoint of waypoints) {
-    let nearestIndex = 0;
-    let nearestDistance = Infinity;
-    for (let index = 0; index < path.length; index += 1) {
-      const distance = Math.hypot(path[index][0] - waypoint[0], (path[index][1] - waypoint[1]) * Math.cos(waypoint[0] * Math.PI / 180));
-      if (distance < nearestDistance) {
-        nearestDistance = distance;
-        nearestIndex = index;
-      }
-    }
-    path.splice(nearestIndex + 1, 0, waypoint);
-  }
   return {
     path,
     waypoints,
@@ -150,7 +136,7 @@ export interface MissionTourPlan {
   path: Coordinates[];
   missionSegments: Array<{ path: Coordinates[]; startHour: number; endHour: number }>;
   stopOrder: string[];
-  plannedStops: Array<Pick<MissionStopInput, 'name' | 'coordinates' | 'kind'>>;
+  plannedStops: Array<Pick<MissionStopInput, 'name' | 'coordinates' | 'kind'> & { roadAccessCoordinates?: Coordinates }>;
   unservedStops: string[];
   allStopsVisited: boolean;
   distanceKm: number;
@@ -602,7 +588,8 @@ export async function optimizeMissionTour(
     stopOrder: orderedStops.map(stop => stop.name),
     plannedStops: orderedStops.map((stop, index) => ({
       name: stop.name,
-      coordinates: snappedStops.get(best.order[index]) ?? stop.coordinates,
+      coordinates: stop.coordinates,
+      roadAccessCoordinates: snappedStops.get(best.order[index]),
       kind: stop.kind,
     })),
     unservedStops,

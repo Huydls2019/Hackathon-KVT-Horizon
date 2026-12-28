@@ -76,7 +76,7 @@ export function RouteMap({
   missionSegments?: Array<{ path: Coordinates[]; startHour: number; endHour: number }>;
   lfpRemainingPercent?: number;
   lfpUsedKwh?: number;
-  plannedStops?: Array<{ name: string; coordinates: Coordinates; kind: 'delivery' | 'pickup' }>;
+  plannedStops?: Array<{ name: string; coordinates: Coordinates; roadAccessCoordinates?: Coordinates; kind: 'delivery' | 'pickup' }>;
 }) {
   const [selected, setSelected] = useState('depot');
   const [lens, setLens] = useState<TelemetryLens>('xray');

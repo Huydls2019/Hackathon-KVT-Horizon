@@ -99,7 +99,12 @@ export function getTelemetry(
   const progress = leg ? traceRouteProgress(leg.path, fraction) : null;
   const location = dwellWindow ? corridor.depot.coordinates : progress ? progress.location : corridor.depot.coordinates;
   const bearing = progress ? progress.bearing : 45;
-  const traveled = progress ? progress.traveled : [];
+  // Keep completed route legs visible so the truck's trace remains on the map
+  // while it starts the return trip or waits at the hub.
+  const traveled = legs
+    .filter(item => item.end <= minute)
+    .flatMap(item => item.path)
+    .concat(progress?.traveled ?? []);
   const zone = corridor.geofences.find(item => containsPoint(location, item.polygon));
   const quiet = optimized && !!zone;
   const hour = minute / 60;

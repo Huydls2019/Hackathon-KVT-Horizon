@@ -40,7 +40,7 @@ interface CorridorSnapshot {
     timeFeasible: boolean; chargeFeasible: boolean; coldFeasible: boolean; capacityFeasible: boolean; cargoFeasible: boolean; allStopsVisited: boolean;
     chargingWindows: ChargingWindowPlan[]; chargeKwh: number; chargeShortfallKwh: number; chargingCarbonKg: number;
     lfpRemainingPercent: number; lfpUsedKwh: number; stopOrder: string[]; unservedStops: string[];
-    plannedStops: Array<{ name: string; coordinates: Coordinates; kind: 'delivery' | 'pickup' }>;
+    plannedStops: Array<{ name: string; coordinates: Coordinates; roadAccessCoordinates?: Coordinates; kind: 'delivery' | 'pickup' }>;
     missionSegments: Array<{ path: Coordinates[]; startHour: number; endHour: number }>;
     missionChargingWindows: ChargingWindowPlan[]; missionDwellWindows: Array<{ startHour: number; endHour: number }>;
     missionChargingMinutes: number; missionChargingCarbonKg: number;

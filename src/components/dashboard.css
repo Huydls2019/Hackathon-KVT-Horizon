@@ -40,8 +40,8 @@
 .route-outbound { stroke: var(--ochre-ink); stroke-linecap: round; }
 .route-return { stroke: var(--sage); stroke-linecap: round; }
 .route-baseline { stroke: var(--terracotta); stroke-linecap: round; }
-.route-traveled-glow { stroke: var(--sage); stroke-opacity: .28; stroke-linecap: round; }
-.route-traveled { stroke: var(--pine); stroke-linecap: round; }
+.route-traveled-glow { stroke: #111111; stroke-opacity: .18; stroke-linecap: round; }
+.route-traveled { stroke: #111111; stroke-linecap: round; }
 
 .map-tactical-grid {
   position: absolute;

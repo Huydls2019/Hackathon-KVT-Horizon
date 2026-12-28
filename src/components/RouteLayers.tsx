@@ -234,7 +234,7 @@ export const RouteLayers = memo(function RouteLayers({
   returnPath: Coordinates[];
   traveledPath: Coordinates[];
   stops: RoutePoint[];
-  plannedStops?: Array<{ name: string; coordinates: Coordinates; kind: 'delivery' | 'pickup' }>;
+  plannedStops?: Array<{ name: string; coordinates: Coordinates; roadAccessCoordinates?: Coordinates; kind: 'delivery' | 'pickup' }>;
   selected: string;
   morningProgress: number;
   engagedZoneId?: string;
@@ -253,7 +253,7 @@ export const RouteLayers = memo(function RouteLayers({
     flow: dark ? '#191d21' : '#f9fcfa',
     returnOpt: dark ? '#85cbb9' : '#16613e',
     baseline: dark ? '#d17f6c' : '#c24129',
-    traveled: dark ? '#eef1f3' : '#123d28',
+    traveled: '#050706',
   };
   const depotIcon = useMemo(
     () =>
@@ -295,7 +295,7 @@ export const RouteLayers = memo(function RouteLayers({
   );
   const alignedPickupPositions = useMemo(
     () => corridor.pickupStops.map(point => plannedStops.find(stop => stop.kind === 'pickup' && stop.name === point.name)?.coordinates
-      ?? routeAlignedPoint(point.coordinates, returnPath)),
+      ?? point.coordinates),
     [corridor.pickupStops, plannedStops, returnPath],
   );
 
@@ -393,7 +393,7 @@ export const RouteLayers = memo(function RouteLayers({
       {optimized && (
         <Polyline
           positions={returnPath.map(leafletPoint)}
-          pathOptions={{ className: 'route-ambient-glow return', color: palette.glowReturn, opacity: 0.22, weight: 11, interactive: false }}
+          pathOptions={{ className: 'route-ambient-glow return', color: palette.glowReturn, opacity: 0.22, weight: 11, dashArray: '10 7', interactive: false }}
         />
       )}
       <Polyline
@@ -402,7 +402,7 @@ export const RouteLayers = memo(function RouteLayers({
       />
       <Polyline
         positions={returnPath.map(leafletPoint)}
-        pathOptions={{ className: 'route-casing', color: palette.casing, opacity: 0.82, weight: 6.4, interactive: false }}
+        pathOptions={{ className: 'route-casing', color: palette.casing, opacity: 0.82, weight: 6.4, dashArray: optimized ? '10 7' : '4 8', interactive: false }}
       />
 
       {/* Main routes + directional energy stream */}
@@ -425,16 +425,27 @@ export const RouteLayers = memo(function RouteLayers({
         }}
       />
 
-      {/* Vivid traveled trail for active leg */}
+      {/* Road routing ends at the nearest drivable access point. Show the
+          short last-mile connector to the exact booked pickup location. */}
+      {optimized && plannedStops.filter(stop => stop.roadAccessCoordinates
+        && pointDistanceMeters(stop.coordinates, stop.roadAccessCoordinates) > 18).map(stop => (
+        <Polyline
+          key={`access-${stop.kind}-${stop.name}`}
+          positions={[leafletPoint(stop.roadAccessCoordinates!), leafletPoint(stop.coordinates)]}
+          pathOptions={{ color: palette.outbound, opacity: 0.95, weight: 2.4, dashArray: '3 4', interactive: false }}
+        />
+      ))}
+
+      {/* Dark road trace left behind by the moving truck */}
       {traveledPath.length >= 2 && (
         <>
           <Polyline
             positions={traveledPath.map(leafletPoint)}
-            pathOptions={{ className: 'route-traveled-glow', color: palette.glowReturn, opacity: 0.3, weight: 9.5, interactive: false }}
+            pathOptions={{ className: 'route-traveled-glow', color: '#111111', opacity: 0.18, weight: 8, interactive: false }}
           />
           <Polyline
             positions={traveledPath.map(leafletPoint)}
-            pathOptions={{ className: 'route-traveled', color: palette.traveled, opacity: 1, weight: 4.2, interactive: false }}
+            pathOptions={{ className: 'route-traveled', color: '#111111', opacity: 0.96, weight: 4.6, interactive: false }}
           />
         </>
       )}
