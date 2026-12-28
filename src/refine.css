@@ -40,11 +40,6 @@ html #root { position: relative; z-index: 1; }
 html .hero-copy h1 { animation: fx-rise .8s var(--ease-out) backwards; }
 html .hero-copy em { background: linear-gradient(100deg, var(--sage), #4f8cff, var(--sage)) 0 0 / 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: fx-pan 7s linear infinite; }
 html .hero-cta-row { animation: fx-rise .8s .15s var(--ease-out) backwards; }
-html .arch-rows > * { animation: fx-rise .55s var(--ease-out) backwards; transition: transform .2s var(--ease-out); }
-html .arch-rows > :nth-child(2) { animation-delay: .08s; }
-html .arch-rows > :nth-child(3) { animation-delay: .16s; }
-html .arch-rows > :nth-child(4) { animation-delay: .24s; }
-html .arch-rows > :nth-child(5) { animation-delay: .32s; }
 html :is(.panel, .impact-kpi) { animation: fx-rise .6s var(--ease-out) backwards; }
 html .impact-kpi:nth-child(2) { animation-delay: .08s; }
 html .impact-kpi:nth-child(3) { animation-delay: .16s; }
@@ -57,7 +52,6 @@ html button { transition: transform .18s var(--ease-out), opacity .18s, backgrou
 html button:active:not(:disabled) { scale: .96; }
 @media (hover: hover) {
   html :is(.button, .hero-cta-row button):hover:not(:disabled) { transform: translateY(-2px); }
-  html .arch-rows > :hover { transform: translateX(6px); }
 }
 @supports (animation-timeline: view()) {
   html .overview-page section ~ section { animation: fx-rise linear both; animation-timeline: view(); animation-range: entry 0% entry 35%; }
