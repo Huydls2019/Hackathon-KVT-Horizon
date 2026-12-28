@@ -3,6 +3,7 @@ export interface TeamMember {
   name: string;
   code: string;
   role: string;
+  major: string;
   logo: string;
   logoAlt: string;
   accent: 'vku' | 'jnu' | 'kmutnb';
@@ -16,40 +17,64 @@ export interface PartnerLogo {
 
 export const TEAM_MEMBERS: TeamMember[] = [
   {
+    id: 'palinee-jirapastakoon',
+    name: 'Palinee Jirapastakoon',
+    code: 'KMUTNB · TH',
+    role: 'Proposal, Presentation & Cold-Chain Ops',
+    major: 'Industrial Business & Logistics Administration',
+    logo: 'logos/kmutnb-seal.png',
+    logoAlt: "King Mongkut's University of Technology North Bangkok (KMUTNB)",
+    accent: 'kmutnb',
+  },
+  {
+    id: 'warayut-khamkhiao',
+    name: 'Warayut Khamkhiao',
+    code: 'KMUTNB · TH',
+    role: 'BMC, Business Viability, Proposal & Slides',
+    major: 'Industrial Business Administration & Logistics',
+    logo: 'logos/kmutnb-seal.png',
+    logoAlt: "King Mongkut's University of Technology North Bangkok (KMUTNB)",
+    accent: 'kmutnb',
+  },
+  {
     id: 'nguyen-quang-huy',
     name: 'Nguyen Quang Huy',
     code: 'VKU · VN',
-    role: 'Team Lead · Backend, API & System Architect (25AI)',
+    role: 'Tech Lead: Frontend, Integration & Coordination',
+    major: 'AI & Data Science',
     logo: 'logos/vku.svg',
     logoAlt: 'Vietnam-Korea University of ICT (VKU)',
     accent: 'vku',
   },
   {
-    id: 'dao-nguyen-nguyen-khang',
-    name: 'Dao Nguyen Nguyen Khang',
+    id: 'nguyen-tran-viet-hao',
+    name: 'Nguyen Tran Viet Hao',
     code: 'VKU · VN',
-    role: 'Frontend, 3D & Motion Engineering (25IT1)',
+    role: 'Tech Lead: Backend, AI Engine & Data Pipeline',
+    major: 'AI & Data Science',
     logo: 'logos/vku.svg',
     logoAlt: 'Vietnam-Korea University of ICT (VKU)',
     accent: 'vku',
   },
   {
-    id: 'jeju-national-university',
-    name: 'Jeju National University',
+    id: 'jung-hyeonji',
+    name: 'Jung Hyeonji',
     code: 'JNU · KR',
-    role: 'Cold-Chain & Jeju Wind-Grid Corridor Partner',
+    role: 'Brand, 2D Infographic & Visual Design',
+    major: 'Convergence Design',
     logo: 'logos/jnu.svg',
     logoAlt: 'Jeju National University (JNU)',
     accent: 'jnu',
   },
   {
-    id: 'kmutnb-bangkok',
-    name: 'KMUTNB Bangkok',
-    code: 'KMUTNB · TH',
-    role: 'Energy Systems & Operations Research Partner',
-    logo: 'logos/kmutnb-seal.png',
-    logoAlt: "King Mongkut's University of Technology North Bangkok (KMUTNB)",
-    accent: 'kmutnb',
+    id: 'lee-seokho',
+    name: 'Lee Seokho',
+    code: 'JNU · KR',
+    role: 'Transport Infrastructure, Critical Review & Q&A',
+    major: 'Civil Engineering',
+    logo: 'logos/jnu.svg',
+    logoAlt: 'Jeju National University (JNU)',
+    accent: 'jnu',
   },
 ];
 

@@ -78,10 +78,20 @@
   overflow-wrap: break-word;
 }
 
-.kvt-roster-copy p {
-  margin: 3px 0 0;
+.kvt-roster-copy .kvt-roster-role {
+  margin: 4px 0 0;
   font-size: 12.5px;
-  line-height: 1.4;
+  line-height: 1.38;
+  font-weight: 500;
+  color: var(--ink);
+  opacity: 0.88;
+}
+
+.kvt-roster-major {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  line-height: 1.35;
   color: var(--muted);
 }
 

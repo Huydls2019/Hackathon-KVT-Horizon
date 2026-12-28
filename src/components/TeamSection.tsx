@@ -9,8 +9,8 @@ export function TeamSection() {
   return (
     <section id="overview-team" className="overview-section kvt-roster-section" aria-labelledby="team-title">
       <div className="overview-section-heading">
-        <h2 id="team-title">Team 08 · Korea–Vietnam–Thailand</h2>
-        <span className="kvt-metric kvt-roster-meta">Global Net-Zero AI Co-Lab 2026</span>
+        <h2 id="team-title">Team 08 · KVT Horizon</h2>
+        <span className="kvt-metric kvt-roster-meta">6 members · VKU · JNU · KMUTNB</span>
       </div>
 
       <div className="kvt-roster-grid">
@@ -32,7 +32,8 @@ export function TeamSection() {
             </div>
             <div className="kvt-roster-copy">
               <h3>{member.name}</h3>
-              <p>{member.role}</p>
+              <p className="kvt-roster-role">{member.role}</p>
+              <span className="kvt-roster-major">{member.major}</span>
             </div>
             <span className={`kvt-metric kvt-roster-code accent-${member.accent}`}>
               {member.code}
