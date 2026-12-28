@@ -14,6 +14,7 @@ import { DailyOperations } from './DailyOperations';
 import { CorridorFootprint } from './CorridorFootprint';
 import { TeamSection } from './TeamSection';
 import { ColdChainScene, type ColdChainSceneKind } from './scenes/ColdChainScene';
+import { sparkFromClick } from './sparkFx';
 import { uiEase } from './motionStyle';
 
 interface CycleStep {
@@ -163,7 +164,10 @@ function DailyCycleShowcase({
             type="button"
             className={live3d ? 'cycle-mode-btn is-active' : 'cycle-mode-btn'}
             aria-pressed={live3d}
-            onClick={() => setLive3d(prev => !prev)}
+            onClick={event => {
+              sparkFromClick(event, live3d ? 'mint' : 'solar');
+              setLive3d(prev => !prev);
+            }}
             title={live3d ? 'Switch to 3D scenic visual' : 'Inspect interactive 3D model'}
           >
             {live3d ? <ImageIcon size={12} aria-hidden="true" /> : <Box size={12} aria-hidden="true" />}
@@ -264,7 +268,10 @@ function DailyCycleShowcase({
                 if (event.pointerType === 'mouse') setHovered(index);
               }}
               onPointerLeave={() => setHovered(undefined)}
-              onClick={() => setSelected(index)}
+              onClick={event => {
+                sparkFromClick(event, step.fxKind === 'charge' ? 'solar' : 'mint');
+                setSelected(index);
+              }}
             >
               <span className="cycle-tab-bar" aria-hidden="true" />
               <span className="cycle-tab-top">

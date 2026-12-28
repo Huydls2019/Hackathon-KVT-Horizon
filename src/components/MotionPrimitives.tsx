@@ -3,6 +3,7 @@ import type { HTMLMotionProps } from 'framer-motion';
 import { Check, CircleAlert, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { uiEase, uiSpring } from './motionStyle';
+import { sparkFromClick } from './sparkFx';
 
 interface CounterProps {
   value: number;
@@ -105,13 +106,20 @@ export function GlowButton({ variant = 'primary', className = '', type = 'button
     {...props} onPointerMove={event => {
       if (!reduced && !props.disabled && event.pointerType === 'mouse') {
         const rect = event.currentTarget.getBoundingClientRect();
-        targetX.set(8 * ((event.clientX - rect.left) / rect.width - .5));
-        targetY.set(8 * ((event.clientY - rect.top) / rect.height - .5));
+        const relX = event.clientX - rect.left;
+        const relY = event.clientY - rect.top;
+        event.currentTarget.style.setProperty('--bx', `${relX.toFixed(1)}px`);
+        event.currentTarget.style.setProperty('--by', `${relY.toFixed(1)}px`);
+        targetX.set(8 * (relX / rect.width - .5));
+        targetY.set(8 * (relY / rect.height - .5));
       }
       props.onPointerMove?.(event);
     }} onPointerLeave={event => {
       targetX.set(0);
       targetY.set(0);
       props.onPointerLeave?.(event);
+    }} onClick={event => {
+      if (!props.disabled) sparkFromClick(event, variant === 'primary' ? 'mint' : 'solar');
+      props.onClick?.(event);
     }}><motion.span className="magnetic-content" style={reduced ? undefined : { x, y }}>{children}</motion.span></motion.button>;
 }

@@ -500,7 +500,7 @@ export function PointerNetworkCanvas({
       ctx.lineWidth = 0.85;
       ctx.stroke();
 
-      // Highlighted active threads
+      // Highlighted active threads + travelling energy spark packets (no shadowBlur)
       for (let i = 0; i < pulseLines.length; i += 1) {
         const [x1, y1, x2, y2, lw, col] = pulseLines[i];
         ctx.beginPath();
@@ -509,14 +509,35 @@ export function PointerNetworkCanvas({
         ctx.strokeStyle = col;
         ctx.lineWidth = lw;
         ctx.stroke();
+
+        if (!reduced && i < 5) {
+          const t = (nowMs * 0.00052 + i * 0.31) % 1;
+          const sx = x1 + (x2 - x1) * t;
+          const sy = y1 + (y2 - y1) * t;
+          const isSolar = i % 2 === 1;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 5.5, 0, Math.PI * 2);
+          ctx.fillStyle = isSolar ? 'rgba(230, 179, 90, 0.22)' : 'rgba(133, 203, 185, 0.24)';
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(sx, sy, 1.8, 0, Math.PI * 2);
+          ctx.fillStyle = isSolar ? colors.solar : colors.accent;
+          ctx.fill();
+        }
       }
 
-      // Particle dots
+      // Particle dots with crisp wave glints
       for (let i = 0; i < particles.length; i += 1) {
         const p = particles[i];
         const waveProximity = reduced
           ? 0
           : Math.max(0, 1 - Math.abs(p.x + p.y * 0.36 - sweepFrontX) / 140) * sweepStrength;
+        if (!reduced && waveProximity > 0.35) {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size + 3.2, 0, Math.PI * 2);
+          ctx.fillStyle = waveProximity > 0.55 ? 'rgba(230, 179, 90, 0.16)' : 'rgba(133, 203, 185, 0.18)';
+          ctx.fill();
+        }
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.size + waveProximity * 1.1, 0, Math.PI * 2);
         ctx.fillStyle =
@@ -524,9 +545,15 @@ export function PointerNetworkCanvas({
         ctx.fill();
       }
 
-      // Frameless thin-stroke icons
+      // Frameless thin-stroke icons with soft hover/drag halo
       for (let i = 0; i < iconNodes.length; i += 1) {
         const node = iconNodes[i];
+        if (node.dragging || node.hovered) {
+          ctx.beginPath();
+          ctx.arc(node.x, node.y, 14, 0, Math.PI * 2);
+          ctx.fillStyle = node.solar ? 'rgba(230, 179, 90, 0.16)' : 'rgba(133, 203, 185, 0.16)';
+          ctx.fill();
+        }
         drawConstellationGlyph(ctx, node, nowMs, node.solar ? colors.solar : colors.accent, reduced);
       }
 

@@ -13,6 +13,7 @@ import { playUiTick } from './components/uiSound';
 import { uiEase, uiSpring } from './components/motionStyle';
 import { Toast } from './components/MotionPrimitives';
 import { SiteFooter } from './components/SiteFooter';
+import { useSurfaceSpecularGlow } from './components/sparkFx';
 import { CommandPalette, ShortcutSheet, commandIcons, type CommandItem } from './components/CommandPalette';
 import { copyShiftBrief } from './components/shiftBrief';
 import { getCorridorData, getDriverCheckIns, getImpactMetrics, getOrders, hasConfirmedWashTicket, resetDemoData } from './services/api';
@@ -40,6 +41,7 @@ const PRELOAD_3D_ASSETS = [
 ];
 
 export function App() {
+  useSurfaceSpecularGlow();
   const [corridorId, setCorridorId] = useState<CorridorId>('jeju');
   const [simulationMode, setSimulationMode] = useState<SimulationMode>('optimized');
   const [activeTabId, setActiveTabId] = useState<TabId>(() => {

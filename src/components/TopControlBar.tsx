@@ -5,6 +5,7 @@ import type { KeyboardEvent, ReactNode } from 'react';
 import { DemoProgressLine } from './DemoControls';
 import type { DemoPhase } from './DemoControls';
 import { uiSpring } from './motionStyle';
+import { sparkFromClick } from './sparkFx';
 import type { CorridorId, SimulationMode } from '../types/kvt';
 
 export const tabs = [
@@ -143,7 +144,10 @@ export function TopControlBar({ tab, corridor, mode, busy, onTab, onCorridor, on
                 aria-selected={active}
                 aria-controls={`panel-${id}`}
                 tabIndex={active ? 0 : -1}
-                onClick={() => onTab(id, false)}
+                onClick={event => {
+                  sparkFromClick(event, id === 'energy' ? 'solar' : 'mint');
+                  onTab(id, false);
+                }}
               >
                 <span className="tower-tab-icon" aria-hidden="true"><Icon size={15} /></span>
                 <span className="tower-tab-label">{label}</span>
