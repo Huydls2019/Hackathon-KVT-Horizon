@@ -10,7 +10,6 @@ export function TeamSection() {
     <section id="overview-team" className="overview-section kvt-roster-section" aria-labelledby="team-title">
       <div className="overview-section-heading">
         <h2 id="team-title">Team 08 · KVT Horizon</h2>
-        <span className="kvt-metric kvt-roster-meta">6 members · VKU · JNU · KMUTNB</span>
       </div>
 
       <div className="kvt-roster-grid">
