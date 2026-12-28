@@ -7,38 +7,36 @@ export function TeamSection() {
   const base = import.meta.env.BASE_URL;
 
   return (
-    <section id="overview-team" className="overview-section team-section" aria-labelledby="team-title">
-      <div className="team-header">
-        <h2 id="team-title">
-          Meet <em>Team 08</em>
-        </h2>
-        <p className="team-subtitle">
-          Cross-border students across Vietnam, South Korea, and Thailand building low-carbon cold-chain logistics.
-        </p>
+    <section id="overview-team" className="overview-section kvt-roster-section" aria-labelledby="team-title">
+      <div className="overview-section-heading">
+        <h2 id="team-title">Team 08 · Korea–Vietnam–Thailand</h2>
+        <span className="kvt-metric kvt-roster-meta">Global Net-Zero AI Co-Lab 2026</span>
       </div>
 
-      <div className="team-grid">
+      <div className="kvt-roster-grid">
         {TEAM_MEMBERS.map((member, index) => (
           <motion.article
             key={member.id}
-            className={`team-card accent-${member.accent}`}
-            initial={reduced ? false : { opacity: 0, y: 14 }}
+            className="kvt-roster-card"
+            initial={reduced ? false : { opacity: 0, y: 10 }}
             whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.15 }}
+            viewport={{ once: true, amount: 0.2 }}
             transition={{
-              duration: reduced ? 0 : 0.32,
-              delay: reduced ? 0 : index * 0.055,
+              duration: reduced ? 0 : 0.28,
+              delay: reduced ? 0 : index * 0.05,
               ease: uiEase,
             }}
           >
-            <div className="team-logo">
+            <div className="kvt-roster-logo">
               <img src={`${base}${member.logo}`} alt={member.logoAlt} loading="lazy" decoding="async" />
             </div>
-            <span className={`team-inst-pill accent-${member.accent}`}>
-              {member.institution}, {member.country}
+            <div className="kvt-roster-copy">
+              <h3>{member.name}</h3>
+              <p>{member.role}</p>
+            </div>
+            <span className={`kvt-metric kvt-roster-code accent-${member.accent}`}>
+              {member.code}
             </span>
-            <h3>{member.name}</h3>
-            <p className="team-major">{member.major}</p>
           </motion.article>
         ))}
       </div>
