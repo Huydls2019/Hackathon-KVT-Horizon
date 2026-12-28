@@ -72,10 +72,18 @@ export function TopControlBar({ tab, corridor, mode, busy, onTab, onCorridor, on
   return <MotionConfig reducedMotion="user" transition={uiSpring}><LayoutGroup id={group}><header className="control-header" onPointerEnter={() => onWarmTabs?.()}>
     <div className="shell nav-frame">
       <div className="header-inner">
-        <div className="brand">
-          <div className="brand-mark" aria-hidden="true"><Route size={20} strokeWidth={2.5} /></div>
-          <strong>KVT</strong>
-        </div>
+        <button
+          type="button"
+          className="brand brand-logo-btn"
+          onClick={() => onViewChange?.('overview')}
+          aria-label="KVT Horizon home"
+        >
+          <img
+            src={`${import.meta.env.BASE_URL}logos/kvt-horizon-logo.png`}
+            alt="KVT Horizon"
+            className="brand-logo-img"
+          />
+        </button>
         {onViewChange && <div className="segment-control view-control" role="group" aria-label="KVT view">
           <Segment selected={view === 'overview'} layoutId="surface" onClick={() => onViewChange('overview')}>Overview</Segment>
           <Segment selected={towerVisible} layoutId="surface" onClick={() => onViewChange('control-tower')}>Tower</Segment>

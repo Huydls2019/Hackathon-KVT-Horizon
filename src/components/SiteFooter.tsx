@@ -1,4 +1,4 @@
-import { ArrowUp, ArrowUpRight, ClipboardCopy, Moon, Sun, Truck } from 'lucide-react';
+import { ArrowUp, ArrowUpRight, ClipboardCopy, Moon, Sun } from 'lucide-react';
 import { PARTNER_LOGOS } from '../data/teamMembers';
 import type { CorridorId } from '../types/kvt';
 import type { TabId, Theme } from './TopControlBar';
@@ -54,10 +54,10 @@ export function SiteFooter({
               onClick={() => onNavigateOverview()}
               aria-label="KVT Control Tower home"
             >
-              <span className="kvt-foot-mark" aria-hidden="true">
-                <Truck size={16} strokeWidth={2.1} />
+              <span className="kvt-foot-logo-badge">
+                <img src={`${base}logos/kvt-horizon-logo.png`} alt="KVT Horizon" />
               </span>
-              <strong>KVT Control Tower</strong>
+              <span className="kvt-foot-sub">Control Tower</span>
             </button>
             <p className="kvt-foot-desc">
               Hybrid e-TRU and solar shore-power dispatch for low-carbon F&amp;B cold chains across Da Nang (VN) and Jeju (KR).

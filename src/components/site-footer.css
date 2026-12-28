@@ -168,16 +168,33 @@
   transform: scale(0.98);
 }
 
-.kvt-foot-mark {
-  width: 30px;
-  height: 30px;
+.kvt-foot-logo-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 38px;
+  padding: 5px 12px;
   border-radius: 8px;
-  display: grid;
-  place-items: center;
-  background: var(--sage-soft);
-  color: var(--pine);
-  border: 1px solid color-mix(in srgb, var(--sage) 36%, var(--line));
+  overflow: hidden;
+  background: #ffffff;
+  border: 1px solid rgb(15 28 21 / 0.1);
+  box-sizing: border-box;
   flex-shrink: 0;
+}
+
+.kvt-foot-logo-badge img {
+  display: block;
+  height: 26px;
+  width: auto;
+  max-width: 120px;
+  object-fit: contain;
+}
+
+.kvt-foot-sub {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--sage);
 }
 
 .kvt-foot-desc {
