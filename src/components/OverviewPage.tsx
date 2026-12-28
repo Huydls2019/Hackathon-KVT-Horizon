@@ -2,7 +2,7 @@ import { formatWindow } from './chargeWindow';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { AnimatePresence, motion, useInView, useReducedMotion, useScroll } from 'framer-motion';
-import { ArrowRight, ArrowUpRight, MapPin, PackageCheck, Pause, Play, Sun, Truck } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Box, Image as ImageIcon, MapPin, PackageCheck, Pause, Play, Sun, Truck } from 'lucide-react';
 import { CORRIDORS, SURPLUS_WINDOW } from '../mocks/corridorData';
 import type { CorridorId } from '../types/kvt';
 import type { TabId } from './TopControlBar';
@@ -12,6 +12,7 @@ import { OverviewScrollBackdrop } from './OverviewScrollBackdrop';
 import { OperatingConstraints } from './OperatingConstraints';
 import { DailyOperations } from './DailyOperations';
 import { CorridorFootprint } from './CorridorFootprint';
+import { ColdChainScene, type ColdChainSceneKind } from './scenes/ColdChainScene';
 import { uiEase } from './motionStyle';
 
 interface CycleStep {
@@ -20,57 +21,58 @@ interface CycleStep {
   time: string;
   image: string;
   alt: string;
-  fit: 'cover' | 'contain';
-  bg?: string;
   badge: string;
   summary: string;
   ctaLabel: string;
   targetTab: TabId;
+  fxKind: 'dawn' | 'charge' | 'collect';
+  threeScene: ColdChainSceneKind;
   icon: typeof Sun;
 }
 
-function getCycleSteps(corridorId: CorridorId): CycleStep[] {
-  const data = CORRIDORS[corridorId];
+function getCycleSteps(): CycleStep[] {
   const base = import.meta.env.BASE_URL;
   return [
     {
       index: '01',
       label: 'Deliver',
       time: '04:00',
-      image: `${base}3d-urban-dawn.jpg`,
-      alt: 'Electric refrigerated truck delivering quietly at dawn',
-      fit: 'cover',
-      badge: '04:00 · −40% cooling diesel',
+      image: `${base}hero-step-deliver.jpg`,
+      alt: 'Electric refrigerated truck delivering quietly along a dawn city avenue',
+      badge: '04:00',
       summary: 'Delivers F&B quietly on battery — zero diesel noise in city zones.',
       ctaLabel: 'View Route',
       targetTab: 'routing',
+      fxKind: 'dawn',
+      threeScene: 'highway-convoy',
       icon: Truck,
     },
     {
       index: '02',
       label: 'Charge',
       time: '10–14h',
-      image: `${base}3d-grid-surplus.jpg`,
-      alt: 'Cold-storage depot pre-cooling e-TRU trucks with solar and wind power',
-      fit: 'contain',
-      bg: '#21262a',
-      badge: `${formatWindow(SURPLUS_WINDOW)} · ${data.middayCarbonRange[0]}–${data.middayCarbonRange[1]} g CO₂`,
+      image: `${base}hero-step-charge.jpg`,
+      alt: 'Cold-storage depot pre-cooling e-TRU trucks with rooftop solar and wind turbines',
+      badge: formatWindow(SURPLUS_WINDOW),
       summary: 'Pre-cools at the depot using clean midday solar & wind power.',
       ctaLabel: 'View Schedule',
       targetTab: 'energy',
+      fxKind: 'charge',
+      threeScene: 'depot-shorepower',
       icon: Sun,
     },
     {
       index: '03',
       label: 'Collect',
       time: '14:00+',
-      image: `${base}3d-green-backhaul.jpg`,
-      alt: 'Farm loading dock for consolidated green return backhaul',
-      fit: 'cover',
-      badge: '14:00+ · −25% farm shipping',
+      image: `${base}hero-step-collect.jpg`,
+      alt: 'Electric refrigerated truck loading fresh produce at a sunlit farm cooperative dock',
+      badge: '14:00+',
       summary: 'Picks up safe local produce on the way back instead of driving empty.',
       ctaLabel: 'Try 3D Loading',
       targetTab: 'booking',
+      fxKind: 'collect',
+      threeScene: 'reefer-bay',
       icon: PackageCheck,
     },
   ];
@@ -83,12 +85,13 @@ function DailyCycleShowcase({
   corridor: CorridorId;
   onLaunch: (id?: CorridorId, tab?: TabId) => void;
 }) {
-  const steps = getCycleSteps(corridor);
+  const steps = getCycleSteps();
   const selectedCorridor = CORRIDORS[corridor];
   const [selected, setSelected] = useState(0);
   const [hovered, setHovered] = useState<number>();
   const [engaged, setEngaged] = useState(false);
   const [paused, setPaused] = useState(false);
+  const [live3d, setLive3d] = useState(false);
   const tabsRef = useRef<HTMLDivElement>(null);
   const figureRef = useRef<HTMLElement>(null);
 
@@ -96,7 +99,8 @@ function DailyCycleShowcase({
   const reduced = useReducedMotion();
   const active = hovered ?? selected;
   const activeStep = steps[active] ?? steps[0];
-  const rotating = visible && !reduced && !engaged && !paused;
+  const rotating = visible && !reduced && !engaged && !paused && !live3d;
+  const fxActive = visible && !reduced && !paused;
 
   useEffect(() => {
     if (!rotating) return;
@@ -137,39 +141,65 @@ function DailyCycleShowcase({
             {selectedCorridor.name} {selectedCorridor.countryCode}
           </span>
         </div>
-        {!reduced && (
+        <div className="cycle-head-actions">
           <button
             type="button"
-            className="icon-button cycle-toggle"
-            aria-label={paused ? 'Play daily cycle preview' : 'Pause daily cycle preview'}
-            title={paused ? 'Play preview' : 'Pause preview'}
-            onClick={() => setPaused(prev => !prev)}
+            className={live3d ? 'cycle-mode-btn is-active' : 'cycle-mode-btn'}
+            aria-pressed={live3d}
+            onClick={() => setLive3d(prev => !prev)}
+            title={live3d ? 'Switch to 3D scenic visual' : 'Inspect interactive 3D model'}
           >
-            {paused ? <Play size={13} /> : <Pause size={13} />}
+            {live3d ? <ImageIcon size={12} aria-hidden="true" /> : <Box size={12} aria-hidden="true" />}
+            <span>{live3d ? 'Visual' : '3D Live'}</span>
           </button>
-        )}
+          {!reduced && !live3d && (
+            <button
+              type="button"
+              className="icon-button cycle-toggle"
+              aria-label={paused ? 'Play daily cycle preview' : 'Pause daily cycle preview'}
+              title={paused ? 'Play preview' : 'Pause preview'}
+              onClick={() => setPaused(prev => !prev)}
+            >
+              {paused ? <Play size={13} /> : <Pause size={13} />}
+            </button>
+          )}
+        </div>
       </figcaption>
 
       <div
         className="cycle-stage"
-        style={{ background: activeStep.bg ?? '#101419' }}
+        data-paused={fxActive ? 'false' : 'true'}
       >
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div
-            key={`${corridor}-${activeStep.index}`}
-            className="cycle-media-wrap"
-            initial={reduced ? false : { opacity: 0, scale: 0.985 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={reduced ? { opacity: 0 } : { opacity: 0, transition: { duration: 0.14, ease: uiEase } }}
-            transition={{ duration: reduced ? 0 : 0.18, ease: uiEase }}
-          >
-            <img
-              src={activeStep.image}
-              alt={activeStep.alt}
-              className={activeStep.fit === 'contain' ? 'cycle-img is-contain' : 'cycle-img'}
+        {live3d ? (
+          <div className="cycle-three-wrap">
+            <ColdChainScene
+              scene={activeStep.threeScene}
+              consolidated
+              pallets={6}
+              approved
+              chargeTone="clean"
+              ariaLabel={`Interactive 3D view for ${activeStep.label}`}
             />
-          </motion.div>
-        </AnimatePresence>
+          </div>
+        ) : (
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={`${corridor}-${activeStep.index}`}
+              className="cycle-media-wrap"
+              initial={reduced ? false : { opacity: 0, scale: 0.99 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={reduced ? { opacity: 0 } : { opacity: 0, transition: { duration: 0.14, ease: uiEase } }}
+              transition={{ duration: reduced ? 0 : 0.2, ease: uiEase }}
+            >
+              <img
+                src={activeStep.image}
+                alt={activeStep.alt}
+                className={fxActive ? 'cycle-img is-animated' : 'cycle-img'}
+              />
+              <span className={`cycle-fx-sweep fx-${activeStep.fxKind}`} aria-hidden="true" />
+            </motion.div>
+          </AnimatePresence>
+        )}
         <span className="cycle-badge kvt-metric">{activeStep.badge}</span>
       </div>
 

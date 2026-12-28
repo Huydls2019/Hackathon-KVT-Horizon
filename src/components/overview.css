@@ -699,21 +699,54 @@
   font-weight: 600;
   color: var(--sage);
 }
+.cycle-head-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.cycle-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--paper);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.cycle-mode-btn.is-active {
+  background: var(--sage-soft);
+  border-color: var(--sage);
+  color: var(--pine);
+}
+@media (hover: hover) and (pointer: fine) {
+  .cycle-mode-btn:hover { color: var(--pine); border-color: var(--sage); }
+}
 .cycle-toggle { width: 28px; height: 28px; border-radius: 5px; flex-shrink: 0; }
 
 .cycle-stage {
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 9;
-  max-height: 224px;
+  min-height: 204px;
+  max-height: 288px;
   overflow: hidden;
+  background: #101419;
   border-bottom: 1px solid var(--line);
+}
+.cycle-three-wrap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
 .cycle-media-wrap {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+  overflow: hidden;
 }
 .cycle-img {
   display: block;
@@ -721,19 +754,54 @@
   height: 100%;
   object-fit: cover;
   object-position: center;
+  transform-origin: center;
 }
-.cycle-img.is-contain {
-  object-fit: contain;
+.cycle-img.is-animated {
+  will-change: transform;
+  animation: cycle-ken-burns 9s ease-in-out infinite alternate;
+}
+.cycle-fx-sweep {
+  position: absolute;
+  inset: -12% 0;
+  width: 44%;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate3d(-130%, 0, 0) skewX(-18deg);
+  will-change: transform, opacity;
+  animation: cycle-light-sweep 4.6s var(--ease-in-out) infinite;
+}
+.cycle-fx-sweep.fx-dawn {
+  background: linear-gradient(90deg, transparent, rgb(133 203 185 / 0.22), transparent);
+}
+.cycle-fx-sweep.fx-charge {
+  background: linear-gradient(90deg, transparent, rgb(255 210 138 / 0.24), rgb(95 240 192 / 0.16), transparent);
+}
+.cycle-fx-sweep.fx-collect {
+  background: linear-gradient(90deg, transparent, rgb(255 205 112 / 0.22), transparent);
+}
+.cycle-stage[data-paused="true"] :is(.cycle-img, .cycle-fx-sweep) {
+  animation-play-state: paused;
+}
+@keyframes cycle-ken-burns {
+  from { transform: scale(1) translate3d(0, 0, 0); }
+  to { transform: scale(1.06) translate3d(-1.2%, -0.6%, 0); }
+}
+@keyframes cycle-light-sweep {
+  0% { transform: translate3d(-130%, 0, 0) skewX(-18deg); opacity: 0; }
+  18% { opacity: 0.9; }
+  52% { opacity: 0.85; }
+  72% { transform: translate3d(260%, 0, 0) skewX(-18deg); opacity: 0; }
+  100% { transform: translate3d(260%, 0, 0) skewX(-18deg); opacity: 0; }
 }
 .cycle-badge {
   position: absolute;
   left: 12px;
   bottom: 10px;
   z-index: 2;
-  padding: 4px 9px;
+  padding: 4px 10px;
   border-radius: 5px;
   border: 1px solid rgb(133 203 185 / 0.45);
-  background: rgb(10 14 20 / 0.88);
+  background: rgb(10 14 20 / 0.86);
   color: #eef1f3;
   font-size: 11.5px;
   font-weight: 700;
@@ -835,4 +903,5 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .cycle-tab-bar { transition: none; }
+  .cycle-img.is-animated, .cycle-fx-sweep { animation: none; }
 }
