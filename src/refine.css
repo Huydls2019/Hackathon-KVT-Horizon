@@ -1,7 +1,7 @@
 /* Refinement layer: flat hierarchy, hairlines, tabular data. */
 html { --radius: 6px; --panel-radius: 4px; --shadow: none; --surface-highlight: none; }
 html body { font-variant-numeric: tabular-nums; }
-html :is(.ambient-canvas) { display: none; }
+:root[data-theme="dark"] :is(.ambient-canvas) { display: none; }
 html .hero-copy em { color: var(--muted); }
 /* tabs: one underline treatment in both themes */
 html .tab-inner .tower-tab { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
@@ -20,10 +20,19 @@ html :is(table, dl) :is(td, th, dd) { font-variant-numeric: tabular-nums lining-
   --fx-a: rgb(72 118 255 / .20); --fx-b: rgb(46 230 170 / .15);
 }
 :root:root[data-theme="light"] {
-  --paper: #f5f7fc; --surface: #ffffff; --wash: #e9eef8; --line: #d5ddec;
-  --ink: #0b1430; --muted: #47536f; --pine: #0a7a58; --pine-hover: #075e44; --pine-text: #ffffff;
-  --sage: #087252; --sage-soft: #d8f3e8;
-  --fx-a: rgb(72 118 255 / .13); --fx-b: rgb(16 190 135 / .13);
+  --paper: #f6f7f3; --surface: #ffffff; --wash: #ebf0ec; --line: #d3ded6;
+  --ink: #102521; --muted: #4a6058; --pine: #0e7a55; --pine-hover: #0a5e41; --pine-text: #ffffff;
+  --sage: #0e7a55; --sage-soft: #d9f2e6; --ochre: #c88416; --ochre-ink: #6a4202; --ochre-soft: #fbf0d9;
+  --fx-a: rgb(16 168 112 / .14); --fx-b: rgb(234 176 58 / .15);
+  --shadow: 0 1px 2px rgb(16 37 33 / .05), 0 14px 32px -16px rgb(16 37 33 / .11);
+  --surface-highlight: inset 0 1px 0 rgb(255 255 255 / .9);
+}
+:root[data-theme="light"] :is(.panel, .cycle-card, .kvt-roster-card, .flow-preview, .rules-lab) {
+  box-shadow: var(--shadow), var(--surface-highlight);
+}
+:root[data-theme="light"] .control-header {
+  background: rgb(246 247 243 / .86);
+  border-bottom-color: rgb(16 37 33 / .09);
 }
 /* aurora: soft radial gradients drifting by transform, no blur filter */
 html body::before, html body::after { content: ""; position: fixed; z-index: 0; width: 80vmax; height: 80vmax; border-radius: 50%; pointer-events: none; }
@@ -38,7 +47,8 @@ html #root { position: relative; z-index: 1; }
 @keyframes fx-pan { to { background-position: -200% 0; } }
 
 html .hero-copy h1 { animation: fx-rise .8s var(--ease-out) backwards; }
-html .hero-copy em { background: linear-gradient(100deg, var(--sage), #4f8cff, var(--sage)) 0 0 / 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: fx-pan 7s linear infinite; }
+html .hero-copy em { background: linear-gradient(102deg, #5ff0c0 0%, #85cbb9 46%, #ffd28a 80%, #5ff0c0 100%) 0 0 / 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: fx-pan 8s linear infinite; }
+:root[data-theme="light"] .hero-copy em { background: linear-gradient(102deg, #0b6e4d 0%, #155e63 44%, #c47e14 78%, #0b6e4d 100%) 0 0 / 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; }
 html .hero-cta-row { animation: fx-rise .8s .15s var(--ease-out) backwards; }
 html :is(.panel, .impact-kpi) { animation: fx-rise .6s var(--ease-out) backwards; }
 html .impact-kpi:nth-child(2) { animation-delay: .08s; }

@@ -1,26 +1,26 @@
 :root {
   color-scheme: light;
-  --paper: #f4f6f5;
+  --paper: #f6f7f3;
   --surface: #ffffff;
-  --wash: #eaeeec;
-  --line: #d3dad6;
-  --grid-line: rgb(15 42 28 / .07);
-  --grid-sub: rgb(15 42 28 / .035);
-  --ink: #0f1c15;
-  --muted: #47554e;
-  --pine: #123d28;
-  --pine-hover: #0b291b;
-  --pine-text: #f9fcfa;
-  --sage: #16613e;
-  --sage-soft: #d3ece0;
-  --ochre: #cc8b10;
-  --ochre-ink: #5c3c02;
-  --ochre-soft: #f7ebd2;
+  --wash: #ebf0ec;
+  --line: #d3ded6;
+  --grid-line: rgb(16 37 33 / .065);
+  --grid-sub: rgb(16 37 33 / .03);
+  --ink: #102521;
+  --muted: #4a6058;
+  --pine: #0e7a55;
+  --pine-hover: #0a5e41;
+  --pine-text: #ffffff;
+  --sage: #0e7a55;
+  --sage-soft: #d9f2e6;
+  --ochre: #c88416;
+  --ochre-ink: #6a4202;
+  --ochre-soft: #fbf0d9;
   --terracotta: #c24129;
   --terra-ink: #7d2211;
   --terra-soft: #faeae6;
-  --img-outline: oklch(0 0 0 / .1);
-  --shadow: 0 6px 16px rgb(20 22 20 / .08);
+  --img-outline: oklch(0 0 0 / .08);
+  --shadow: 0 1px 2px rgb(16 37 33 / .05), 0 14px 32px -16px rgb(16 37 33 / .11);
   --font-display: "Bricolage Grotesque", sans-serif;
   --font-editorial: "Newsreader", Georgia, serif;
   --font-body: "DM Sans", system-ui, sans-serif;
@@ -31,7 +31,7 @@
   --ease-drawer: cubic-bezier(.32, .72, 0, 1);
   --radius: 10px;
   --panel-radius: 7px;
-  --surface-highlight: inset 0 1px 0 rgb(255 255 255 / .58);
+  --surface-highlight: inset 0 1px 0 rgb(255 255 255 / .9);
   --header-height: 68px;
 }
 :root[data-theme="dark"] {

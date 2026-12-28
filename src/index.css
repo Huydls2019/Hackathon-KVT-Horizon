@@ -645,6 +645,29 @@ a { text-underline-offset: .2em; }
   75%, 100% { opacity: 0; transform: scale(2.1); }
 }
 
+:root[data-theme="light"] .kvt-spark-burst {
+  --spark-color: #0e7a55;
+}
+:root[data-theme="light"] .kvt-spark-burst.tone-solar {
+  --spark-color: #c88416;
+}
+:root[data-theme="light"] :is(.panel, .cycle-card, .kvt-roster-card, .metric-col, .ce-card)::before {
+  background: radial-gradient(
+    280px circle at var(--gx, -220px) var(--gy, -220px),
+    rgb(14 122 85 / 0.11),
+    rgb(200 132 22 / 0.05) 46%,
+    transparent 70%
+  );
+}
+:root[data-theme="light"] :is(.cycle-card, .celestial-panel)::after {
+  background: linear-gradient(90deg, transparent, #0e7a55, #d48a1e, transparent);
+}
+@media (hover: hover) and (pointer: fine) {
+  :root[data-theme="light"] .glow-button.primary:hover {
+    box-shadow: 0 2px 6px rgb(14 122 85 / 0.18), 0 12px 26px -6px rgb(14 122 85 / 0.28);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   :is(.panel, .cycle-card, .kvt-roster-card, .metric-col, .ce-card)::before,
   .glow-button::after,

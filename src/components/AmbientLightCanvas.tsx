@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useReducedMotion } from 'framer-motion';
 
-const CYCLE_SEC = 3.0;
+const CYCLE_SEC = 4.2;
 const BASE_SCALE = 0.22;
 
 /**
@@ -44,9 +44,9 @@ export function AmbientLightCanvas() {
         leftOrb.addColorStop(0, 'rgba(74, 222, 128, 0.08)');
         leftOrb.addColorStop(1, 'rgba(74, 222, 128, 0)');
       } else {
-        leftOrb.addColorStop(0, 'rgba(42, 178, 114, 0.24)');
-        leftOrb.addColorStop(0.55, 'rgba(130, 218, 176, 0.11)');
-        leftOrb.addColorStop(1, 'rgba(42, 178, 114, 0)');
+        leftOrb.addColorStop(0, 'rgba(20, 154, 104, 0.16)');
+        leftOrb.addColorStop(0.55, 'rgba(130, 212, 174, 0.08)');
+        leftOrb.addColorStop(1, 'rgba(20, 154, 104, 0)');
       }
       baseCtx.fillStyle = leftOrb;
       baseCtx.fillRect(0, 0, width, height);
@@ -63,9 +63,9 @@ export function AmbientLightCanvas() {
         solarOrb.addColorStop(0, 'rgba(234, 179, 8, 0.055)');
         solarOrb.addColorStop(1, 'rgba(234, 179, 8, 0)');
       } else {
-        solarOrb.addColorStop(0, 'rgba(240, 185, 62, 0.22)');
-        solarOrb.addColorStop(0.55, 'rgba(248, 216, 134, 0.1)');
-        solarOrb.addColorStop(1, 'rgba(240, 185, 62, 0)');
+        solarOrb.addColorStop(0, 'rgba(232, 174, 54, 0.18)');
+        solarOrb.addColorStop(0.55, 'rgba(246, 214, 132, 0.08)');
+        solarOrb.addColorStop(1, 'rgba(232, 174, 54, 0)');
       }
       baseCtx.fillStyle = solarOrb;
       baseCtx.fillRect(0, 0, width, height);
