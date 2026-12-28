@@ -551,6 +551,9 @@
 .manifest-state-tag.is-blocked i { background: var(--terracotta); }
 .manifest-state-tag small { font-size: 10px; opacity: 0.85; }
 .manifest-row .order-check { padding: 2px 7px; font-size: 10.5px; }
+.manifest-row .order-delete { display: inline-flex; align-items: center; gap: 3px; padding: 2px 5px; border: 0; background: transparent; color: var(--terra-ink); font-size: 10px; }
+.manifest-row .order-delete:hover:not(:disabled) { background: color-mix(in srgb, var(--terracotta) 13%, transparent); }
+.manifest-row .order-delete:disabled { opacity: .55; }
 
 .manifest-drawer {
   padding: 8px 11px 10px 41px;

@@ -20,6 +20,10 @@ export interface RoutePoint {
   photo?: PhotoReference;
 }
 
+export interface BonusPickup extends RoutePoint {
+  corridorId: CorridorId;
+}
+
 export interface GeofenceZone {
   id: string;
   name: string;

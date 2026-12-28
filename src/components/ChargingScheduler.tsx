@@ -22,6 +22,7 @@ import {
   ENERGY_MODEL,
   JEJU_CURTAILMENT_MWH,
   LFP_SELF_DISCHARGE,
+  SIMULATION_ASSUMPTIONS,
   SURPLUS_WINDOW,
 } from '../mocks/corridorData';
 import type { CarbonHour, Corridor, EnergySchedule, SimulationMode } from '../types/kvt';
@@ -31,7 +32,7 @@ import { GridCarbonScene } from './scenes/GridCarbonScene';
 import { uiEase } from './motionStyle';
 
 const HOURS = 24;
-const CHARGE_HOURS = SURPLUS_WINDOW.endHour - SURPLUS_WINDOW.startHour;
+const CHARGE_HOURS = Math.max(1, Math.ceil(ENERGY_MODEL.shorePowerKwh / SIMULATION_ASSUMPTIONS.shorePowerKw));
 const LAST_START = HOURS - CHARGE_HOURS;
 
 const snapHour = (hour: number) => Math.min(LAST_START, Math.max(0, Math.round(hour)));
@@ -99,7 +100,16 @@ function TruckChargeVisual({ signal }: { signal: GridSignal; overnight: boolean 
   );
 }
 
-export function ChargingScheduler({ corridor, mode, isActiveTab }: { corridor: Corridor; mode: SimulationMode; isActiveTab: boolean }) {
+export function ChargingScheduler({ corridor, mode, isActiveTab, backhaulPlan }: {
+  corridor: Corridor;
+  mode: SimulationMode;
+  isActiveTab: boolean;
+  backhaulPlan?: {
+    distanceKm: number; driveMinutes: number; loadingMinutes: number; arrivalHour: number;
+    availableChargeHours: number; requiredChargeHours: number; usableRangeKm: number;
+    timeFeasible: boolean; rangeFeasible: boolean; chargeFeasible: boolean;
+  };
+}) {
   const [scheduleId, setScheduleId] = useState<EnergySchedule['id']>('same-day');
   const [custom, setCustom] = useState<{ mode: SimulationMode; start: number }>();
   const [hoveredHour, setHoveredHour] = useState<CarbonHour>();
@@ -282,6 +292,22 @@ export function ChargingScheduler({ corridor, mode, isActiveTab }: { corridor: C
             </button>
           </div>
         </div>
+
+        {backhaulPlan && (
+          <div className="notice scan-active" role="status">
+            <Clock3 size={16} />
+            <div>
+              <strong>Backhaul feasibility · {backhaulPlan.timeFeasible && backhaulPlan.rangeFeasible && backhaulPlan.chargeFeasible ? 'within assumptions' : 'check required'}</strong>
+              <small>
+                {backhaulPlan.distanceKm.toFixed(1)} road km (assumed usable range {backhaulPlan.usableRangeKm.toFixed(0)} km with reserve) · {Math.round(backhaulPlan.driveMinutes)} min driving + {backhaulPlan.loadingMinutes} min assumed loading · ETA depot {String(Math.floor(backhaulPlan.arrivalHour) % 24).padStart(2, '0')}:{String(Math.round((backhaulPlan.arrivalHour % 1) * 60)).padStart(2, '0')}.
+                {backhaulPlan.timeFeasible ? ' Return fits before 22:00.' : ' Return is after the assumed 22:00 shift end.'}
+                {backhaulPlan.chargeFeasible ? ` ${backhaulPlan.availableChargeHours.toFixed(1)} h remain for the assumed ${backhaulPlan.requiredChargeHours} h charge before 04:00.` : ` Only ${backhaulPlan.availableChargeHours.toFixed(1)} h remain before 04:00; assumed charge needs ${backhaulPlan.requiredChargeHours} h.`}
+                {!backhaulPlan.rangeFeasible && ' Route exceeds the assumed usable vehicle range.'}
+                {' '}Range, shift and charger values are simulation assumptions.
+              </small>
+            </div>
+          </div>
+        )}
 
         <div className="celestial-canvas-wrap celestial-3d-stage">
 

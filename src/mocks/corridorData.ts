@@ -20,6 +20,18 @@ export const BASELINE_CHARGE_WINDOW = { startHour: 18, endHour: 22 } as const;
 export const TRUCK_STANDARD = { maxPayloadKg: 4000, maxPallets: 8 } as const;
 export const WTW_G_PER_TKM = { fragmentedVan: 842, consolidatedRigid: 191 } as const;
 export const ENERGY_MODEL = { coolingHours: 10, baselineDieselLph: 3, optimizedDieselLph: 1.8, shorePowerKwh: 33 } as const;
+export const SIMULATION_ASSUMPTIONS = {
+  averageRoadSpeedKmh: 35,
+  shorePowerKw: 7,
+  loadingSetupMinutes: 8,
+  loadingMinutesPer100Kg: 1.5,
+  loadingMinutesPerPallet: 4,
+  backhaulDepartureHour: 14,
+  backhaulShiftEndHour: 22,
+  nextDepartureHour: 28,
+  assumedVehicleRangeKm: 180,
+  rangeReservePercent: 20,
+} as const;
 export const REFERENCE_EMPTY_RATE_PERCENT = 50;
 export const LFP_SELF_DISCHARGE = { overnight: '<0.1%', monthly: '1–2%/month' } as const;
 export const ODOR_LABELS = { neutral: 'Class 0 (Odor-free)', strong: 'Class 3 (Strong)' } as const;

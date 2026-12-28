@@ -1,0 +1,9 @@
+KVT HORIZON | BRAND COLORS
+
+Horizon Navy: #163B4D — Primary / Navigation
+Net-Zero Green: #1C9C70 — Positive / Data accents
+Alert Orange: #C6542D — Warning / Risk
+Mist White: #F5F8F7 — Canvas / Background
+Carbon Ink: #202C33 — Text / Labels
+
+Usage: Use Carbon Ink for body text on Mist White. Use Net-Zero Green and Alert Orange as graphical status accents with text labels; avoid relying on color alone. The Light logo uses Horizon Navy and Net-Zero Green; the Dark logo uses white lettering and Net-Zero Green. Both PNG logo versions have transparent backgrounds. SVG versions contain outlined, editable vector paths.

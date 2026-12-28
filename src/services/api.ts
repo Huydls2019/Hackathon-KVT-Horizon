@@ -1,6 +1,6 @@
 import { COMPATIBILITY_CASES, CORRIDORS, ENERGY_MODEL, MASTER_ORDERS, ODOR_LABELS, REFERENCE_EMPTY_RATE_PERCENT, WTW_G_PER_TKM } from '../mocks/corridorData';
 import type {
-  ShipmentOrder, ShipmentInput, CreateBackhaulInput, CompatibilityResult, Coordinates, Corridor, CorridorId,
+  ShipmentOrder, ShipmentInput, CreateBackhaulInput, CompatibilityResult, Coordinates, Corridor, CorridorId, BonusPickup,
   DriverCheckIn, DriverCheckInInput, ImpactKPIs, OdorClass, RejectionCode, SimulationMode,
 } from '../types/kvt';
 
@@ -12,9 +12,10 @@ const MAX_IMAGE_EDGE = 800;
 interface DemoState {
   orders: ShipmentOrder[];
   checkIns: DriverCheckIn[];
+  bonusPickups: BonusPickup[];
 }
 
-const freshState = (): DemoState => ({ orders: initialOrders(), checkIns: [] });
+const freshState = (): DemoState => ({ orders: initialOrders(), checkIns: [], bonusPickups: [] });
 let memoryState: DemoState | undefined;
 
 function accessibleStorage(): Storage | undefined {
@@ -29,7 +30,9 @@ function readState(): DemoState {
   if (!raw) return memoryState ?? freshState();
   try {
     const parsed: DemoState = JSON.parse(raw);
-    if (Array.isArray(parsed.orders) && Array.isArray(parsed.checkIns)) return parsed;
+    if (Array.isArray(parsed.orders) && Array.isArray(parsed.checkIns)) {
+      return { ...parsed, bonusPickups: Array.isArray(parsed.bonusPickups) ? parsed.bonusPickups : [] };
+    }
   } catch { /* A corrupt demo snapshot falls back to the seeded state. */ }
   return freshState();
 }
@@ -153,16 +156,48 @@ export async function getCorridorData(corridorId: CorridorId): Promise<Corridor>
   const coordinates = (rows: number[][]): Coordinates[] => rows.map(([latitude, longitude]) => [latitude, longitude]);
   const routes = corridorId === 'jeju' ? [geometry.jejuAm, geometry.jejuPm] : [geometry.dnAm, geometry.dnPm];
   const returnPath = coordinates(routes[1]);
+  const state = readState();
   const corridor: Corridor = {
     ...structuredClone(CORRIDORS[corridorId]),
     outboundPath: coordinates(routes[0]), optimizedReturnPath: returnPath, baselineReturnPath: returnPath,
   };
-  const booked = forCorridor(readState(), corridorId).filter(order => order.direction === 'backhaul' && order.compatibility.approved);
-  corridor.pickupStops = corridor.pickupAreas.flatMap(point => {
-    const orders = booked.filter(order => order.pickup.name === point.name);
+  const availablePickups = [...corridor.pickupAreas, ...state.bonusPickups.filter(point => point.corridorId === corridorId)];
+  const booked = forCorridor(state, corridorId).filter(order => order.direction === 'backhaul' && order.compatibility.approved);
+  corridor.pickupStops = availablePickups.flatMap(point => {
+    const orders = booked.filter(order => order.pickup.name === point.name && order.pickup.coordinates.every((value, index) => value === point.coordinates[index]));
     return orders.length ? [{ ...point, orderId: orders[0].id, description: orders.map(order => order.cargoName).join(' · ') }] : [];
   });
   return corridor;
+}
+
+export async function getBonusPickups(corridorId: CorridorId): Promise<BonusPickup[]> {
+  if (!USE_MOCK) return request<BonusPickup[]>(query('/bonus-pickups', { corridorId }));
+  return structuredClone(readState().bonusPickups.filter(point => point.corridorId === corridorId));
+}
+
+export async function createBonusPickup(input: { corridorId: CorridorId; name: string; coordinates: Coordinates; description?: string }): Promise<BonusPickup> {
+  if (!USE_MOCK) return postJson<BonusPickup>('/bonus-pickups', input);
+  if (!input.name.trim() || !validCoordinates(input.coordinates)) throw new Error('Enter a pickup name and a valid map location.');
+  const state = readState();
+  const pickup: BonusPickup = {
+    id: crypto.randomUUID(), corridorId: input.corridorId, kind: 'pickup', name: input.name.trim(),
+    coordinates: [...input.coordinates] as Coordinates, scheduledAt: '14:00+',
+    description: input.description?.trim() || 'User-defined bonus pickup',
+  };
+  saveState({ ...state, bonusPickups: [...state.bonusPickups, pickup] });
+  return structuredClone(pickup);
+}
+
+export async function deleteBonusPickup(corridorId: CorridorId, pickupId: string): Promise<void> {
+  if (!USE_MOCK) return request<void>(`/bonus-pickups/${encodeURIComponent(pickupId)}?${new URLSearchParams({ corridorId })}`, { method: 'DELETE' });
+  const state = readState();
+  const pickup = state.bonusPickups.find(item => item.id === pickupId && item.corridorId === corridorId);
+  if (!pickup) return;
+  saveState({
+    ...state,
+    bonusPickups: state.bonusPickups.filter(item => item.id !== pickupId),
+    orders: state.orders.filter(order => !(order.corridorId === corridorId && order.direction === 'backhaul' && order.pickup.name === pickup.name && order.pickup.coordinates.every((value, index) => value === pickup.coordinates[index]))),
+  });
 }
 
 export async function getOrders(corridorId: CorridorId): Promise<ShipmentOrder[]> {
@@ -170,10 +205,21 @@ export async function getOrders(corridorId: CorridorId): Promise<ShipmentOrder[]
   return structuredClone(forCorridor(readState(), corridorId));
 }
 
+export async function deleteOrder(corridorId: CorridorId, orderId: string): Promise<void> {
+  if (!USE_MOCK) return request<void>(`/orders/${encodeURIComponent(orderId)}?${new URLSearchParams({ corridorId })}`, { method: 'DELETE' });
+  const state = readState();
+  saveState({
+    ...state,
+    orders: state.orders.filter(order => !(order.corridorId === corridorId && order.id === orderId)),
+  });
+}
+
 export async function createOrder(input: CreateBackhaulInput): Promise<ShipmentOrder> {
   if (!USE_MOCK) return postJson<ShipmentOrder>('/orders', input);
   const corridor = CORRIDORS[input.corridorId];
-  const pickup = corridor.pickupAreas.find(point => point.name === input.pickup.name && point.coordinates.every((value, index) => value === input.pickup.coordinates[index]));
+  const state = readState();
+  const pickup = [...corridor.pickupAreas, ...state.bonusPickups.filter(point => point.corridorId === input.corridorId)]
+    .find(point => point.name === input.pickup.name && point.coordinates.every((value, index) => value === input.pickup.coordinates[index]));
   if (!input.cargoName.trim() || !pickup) {
     throw new Error('Enter a cargo name and select a valid pickup location.');
   }
@@ -182,7 +228,6 @@ export async function createOrder(input: CreateBackhaulInput): Promise<ShipmentO
   if (!Number.isFinite(input.weightKg) || input.weightKg <= 0 || !Number.isInteger(input.pallets) || input.pallets <= 0) {
     throw new Error('Enter a positive cargo weight and a whole pallet count.');
   }
-  const state = readState();
   const booking = { ...input, direction: 'backhaul' as const, packaging: input.packaging.trim(), pickup, destination: corridor.depot, photo: input.photo };
   const compatibility = checkCompatibility(booking, state.orders, { washTicketConfirmed: hasConfirmedWashTicket(state.checkIns, input.corridorId) });
   const order: ShipmentOrder = {

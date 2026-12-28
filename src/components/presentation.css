@@ -26,3 +26,31 @@
 @media (prefers-reduced-motion: reduce) {
   .demo-progress-line i { display: none; }
 }
+.bonus-pickup-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgb(0 0 0 / 58%);
+  backdrop-filter: blur(5px);
+}
+.bonus-pickup-dialog {
+  display: grid;
+  gap: 12px;
+  width: min(420px, 100%);
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 24px 70px rgb(0 0 0 / 35%);
+}
+.bonus-pickup-dialog .panel-top { align-items: flex-start; }
+.bonus-pickup-dialog .panel-top h2 { margin: 0; }
+.bonus-pickup-dialog .panel-top p { margin: 5px 0 0; }
+.bonus-pickup-dialog > label { display: grid; gap: 5px; font-size: 12px; font-weight: 700; }
+.bonus-pickup-dialog input { width: 100%; min-height: 38px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); color: var(--ink); }
+.bonus-pickup-dialog .caption { margin: 0; }
+.bonus-pickup-dialog .form-footer { justify-content: flex-end; }

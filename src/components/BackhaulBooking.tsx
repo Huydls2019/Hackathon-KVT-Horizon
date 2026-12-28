@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, LayoutGroup, motion, useMotionValue, useReducedMotion } from 'framer-motion';
-import { ArrowDown, ArrowRight, ArrowUp, ArrowUpDown, Check, ChevronDown, CircleAlert, Fan, GripVertical, Package, Plus, ScanLine, Search, ShieldCheck, Snowflake, Truck, X } from 'lucide-react';
-import { checkCompatibility, createOrder, getRemainingCapacity, runCompatibilityCase } from '../services/api';
-import type { ShipmentOrder, ShipmentInput, CompatibilityResult, Corridor, PhotoReference, SimulationMode } from '../types/kvt';
+import { ArrowDown, ArrowRight, ArrowUp, ArrowUpDown, Check, ChevronDown, CircleAlert, Clock3, Fan, GripVertical, Package, Plus, ScanLine, Search, ShieldCheck, Snowflake, Trash2, Truck, X } from 'lucide-react';
+import { checkCompatibility, createOrder, deleteOrder, getRemainingCapacity, runCompatibilityCase } from '../services/api';
+import type { ShipmentOrder, ShipmentInput, CompatibilityResult, Corridor, PhotoReference, SimulationMode, BonusPickup } from '../types/kvt';
 import { ImageUploadField, SamplePhoto } from './ImageUploadField';
 import { ColdChainScene } from './scenes/ColdChainScene';
 import { uiEase, uiEaseDrawer, uiSpring } from './motionStyle';
 import { COMPATIBILITY_CASES, ODOR_LABELS } from '../mocks/corridorData';
+import { estimateLoadingMinutes, getRoadRoute } from './routeScenario';
 
 const zoneLabels = { chilled: '2–6 °C', frozen: '−18 °C' } as const;
 const formatKg = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
@@ -100,9 +101,10 @@ function CargoBay({ truck, remaining, requested, pallets, compatible, scanning, 
   </div>;
 }
 
-export function BackhaulBooking({ corridor, orders, mode, busy, onSaved, washTicketConfirmed, presenting }: {
+export function BackhaulBooking({ corridor, orders, bonusPickups, mode, busy, onSaved, washTicketConfirmed, presenting }: {
   corridor: Corridor;
   orders: ShipmentOrder[];
+  bonusPickups: BonusPickup[];
   mode: SimulationMode;
   busy: boolean;
   onSaved: () => Promise<void>;
@@ -152,8 +154,27 @@ export function BackhaulBooking({ corridor, orders, mode, busy, onSaved, washTic
   const [sortKey, setSortKey] = useState<'default' | 'weight' | 'status'>('default');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
-  const pickup = corridor.pickupAreas.find(area => area.id === pickupId) ?? corridor.pickupAreas[0];
+  const [deletingOrderId, setDeletingOrderId] = useState<string>();
+  const [deleteError, setDeleteError] = useState('');
+  const [deleteNotice, setDeleteNotice] = useState('');
+  const [pickupRoute, setPickupRoute] = useState<{ distanceKm: number; durationMinutes: number }>();
+  const [pickupRouteError, setPickupRouteError] = useState('');
+  const pickupOptions = [...corridor.pickupAreas, ...bonusPickups];
+  const pickup = pickupOptions.find(area => area.id === pickupId) ?? pickupOptions[0];
   const input: ShipmentInput = { corridorId: corridor.id, cargoName: name, direction: 'backhaul', temperatureZone: zone, odorClass: odor, weightKg: Number(weight), pallets: Number(pallets), packaging: packaging.trim(), doorSensitivity: sensitivity, pickup, destination: corridor.depot, photo };
+  const estimateReady = Number(weight) > 0 && Number.isInteger(Number(pallets)) && Number(pallets) > 0 && Boolean(packaging.trim());
+  const estimatedLoadingMinutes = estimateReady ? estimateLoadingMinutes({ weightKg: Number(weight), pallets: Number(pallets), packaging }) : undefined;
+  useEffect(() => {
+    const controller = new AbortController();
+    setPickupRoute(undefined);
+    setPickupRouteError('');
+    void getRoadRoute([pickup.coordinates, corridor.depot.coordinates], controller.signal)
+      .then(route => setPickupRoute({ distanceKm: route.distanceKm, durationMinutes: route.durationMinutes }))
+      .catch(cause => {
+        if (!controller.signal.aborted) setPickupRouteError(cause instanceof Error ? cause.message : 'Road route unavailable.');
+      });
+    return () => controller.abort();
+  }, [corridor.depot.coordinates, pickup.coordinates]);
   const preview = checkCompatibility(input, orders, { washTicketConfirmed });
   const approvedCount = orders.filter(order => order.direction === 'backhaul' && order.compatibility.approved).length;
   const remaining = getRemainingCapacity(corridor.id, orders);
@@ -298,6 +319,26 @@ export function BackhaulBooking({ corridor, orders, mode, busy, onSaved, washTic
     finally { working.current = false; setSaving(false); }
   }
 
+  async function removeOrder(order: ShipmentOrder) {
+    if (order.direction !== 'backhaul' || deletingOrderId) return;
+    if (!window.confirm(`Delete “${order.cargoName}” from this demo manifest?`)) return;
+    setDeletingOrderId(order.id);
+    setDeleteError('');
+    setDeleteNotice('');
+    try {
+      await deleteOrder(corridor.id, order.id);
+      setExpandedOrderId(current => current === order.id ? null : current);
+      setSubmission(current => current?.id === order.id ? undefined : current);
+      setTestResult(undefined);
+      await onSaved();
+      setDeleteNotice(`${order.cargoName} deleted.`);
+    } catch (cause) {
+      setDeleteError(cause instanceof Error ? cause.message : 'Could not delete this order.');
+    } finally {
+      setDeletingOrderId(undefined);
+    }
+  }
+
   const presetCandidates = COMPATIBILITY_CASES.filter(testCase => testCase.corridorId === corridor.id).map(testCase => ({ testCase, candidate: forPreset(testCase) }));
 
   return <>
@@ -400,6 +441,8 @@ export function BackhaulBooking({ corridor, orders, mode, busy, onSaved, washTic
             STATUS {sortKey === 'status' ? (sortDir === 'desc' ? <ArrowDown size={11} /> : <ArrowUp size={11} />) : <ArrowUpDown size={11} />}
           </button>
         </div>
+        {deleteError && <div className="notice danger" role="alert">{deleteError}</div>}
+        {deleteNotice && <div className="notice success" role="status">{deleteNotice}</div>}
         <div className="order-list"><AnimatePresence initial={false} mode="popLayout">
           {displayed.map(order => {
             const isExpanded = expandedOrderId === order.id;
@@ -447,6 +490,7 @@ export function BackhaulBooking({ corridor, orders, mode, busy, onSaved, washTic
                       {order.freightSavingsPercent !== null && <small className="kvt-metric">−{order.freightSavingsPercent}%</small>}
                     </span>
                     <button type="button" className="order-check" aria-label={'Check ' + order.cargoName} disabled={saving || busy || uploading} onClick={() => { void scan(forOrder(order)); }}>Check</button>
+                    {order.direction === 'backhaul' && <button type="button" className="order-delete" aria-label={'Delete ' + order.cargoName} title="Delete backhaul order" disabled={saving || busy || uploading || Boolean(deletingOrderId)} onClick={() => { void removeOrder(order); }}><Trash2 size={13} />{deletingOrderId === order.id ? 'Deleting…' : 'Delete'}</button>}
                   </div>
                 </div>
                 {isExpanded && (
@@ -479,7 +523,7 @@ export function BackhaulBooking({ corridor, orders, mode, busy, onSaved, washTic
           <form onSubmit={submit} className="order-form drawer-form">
             <fieldset className="form-grid booking-fields" disabled={saving}>
               <label>Cargo name<input required maxLength={90} placeholder="e.g. Fresh milk" value={name} onChange={event => setName(event.target.value)} /></label>
-              <label>Pickup<select value={pickupId} onChange={event => setPickupId(event.target.value)}>{corridor.pickupAreas.map(area => <option key={area.id} value={area.id}>{area.name}</option>)}</select></label>
+              <label>Pickup<select value={pickupId} onChange={event => setPickupId(event.target.value)}>{pickupOptions.map(area => <option key={area.id} value={area.id}>{area.name}{'corridorId' in area ? ' · Bonus pickup' : ''}</option>)}</select></label>
               <label>Temp zone<select value={zone} onChange={event => setZone(event.target.value as typeof zone)}><option value="chilled">Chilled 2–6 °C</option><option value="frozen">Frozen −18 °C</option></select></label>
               <label>Odor class<select value={odor} onChange={event => setOdor(event.target.value as typeof odor)}><option value="neutral">{ODOR_LABELS.neutral}</option><option value="strong">{ODOR_LABELS.strong}</option></select></label>
               <label>Weight (kg)<input required type="number" min="0.1" step="0.1" value={weight} onChange={event => setWeight(event.target.value)} /></label>
@@ -493,6 +537,13 @@ export function BackhaulBooking({ corridor, orders, mode, busy, onSaved, washTic
             <div className={`notice ${awaitingWeight ? 'scan-active' : preview.approved ? 'success' : 'danger'}`} aria-live="polite">
               {!awaitingWeight && preview.approved ? <Check size={17} /> : <CircleAlert size={17} />}
               <div><strong>{awaitingWeight ? 'Enter weight & pallets' : preview.approved ? 'Compatible load' : 'Blocked load'}</strong>{!awaitingWeight && <small>{preview.reasons[0]}</small>}</div>
+            </div>
+            <div className="notice scan-active" aria-live="polite">
+              <Clock3 size={16} />
+              <div><strong>Simulation estimates</strong><small>
+                {pickupRoute ? `${pickupRoute.distanceKm.toFixed(1)} road km · about ${Math.round(pickupRoute.durationMinutes)} min pickup → depot` : pickupRouteError || 'Loading road route…'}
+                {estimatedLoadingMinutes !== undefined && ` · about ${estimatedLoadingMinutes} min to load (assumed from weight, pallets and packaging)`}
+              </small></div>
             </div>
             <div className="form-footer">
               <button type="submit" className="button primary" disabled={saving || busy || uploading || !photo?.url || !name.trim() || !packaging.trim() || input.weightKg <= 0 || !Number.isInteger(input.pallets) || input.pallets <= 0}>

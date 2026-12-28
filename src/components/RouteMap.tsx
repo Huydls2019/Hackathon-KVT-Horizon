@@ -2,32 +2,31 @@ import { FIRST_MINUTE, LAST_MINUTE, useRoutePlayback } from './useRoutePlayback'
 import { type CameraTarget, leafletPoint, buildTruckIcon, formatCoords, heatwavePinIcon, pickupScenarioPinIcon, RouteLayers, MapInteractions } from './RouteLayers';
 import { clockLabel, getTelemetry, type TravelLeg } from './routeTelemetry';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
+import type { FormEvent, KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, Reorder, useInView, useMotionValue, useReducedMotion } from 'framer-motion';
 import {
     Check, Cpu, Crosshair, Flame, Gauge, GripVertical, Layers, MapPin, Navigation,
-    PackageCheck, PackagePlus, Pause, Play, RotateCcw, ScanLine,
+    PackagePlus, Pause, Play, RotateCcw, ScanLine,
 } from 'lucide-react';
 import { latLngBounds } from 'leaflet';
 import type { Map as LeafletMap, Marker as LeafletMarker } from 'leaflet';
 import { MapContainer, Marker, Polyline, TileLayer, Tooltip } from 'react-leaflet';
-import { BASELINE_CHARGE_WINDOW, CARTO_VOYAGER, ENERGY_MODEL, OPEN_STREET_MAP, SURPLUS_WINDOW } from '../mocks/corridorData';
-import type { Coordinates, Corridor, RoutePoint, SimulationMode } from '../types/kvt';
+import { CARTO_VOYAGER, ENERGY_MODEL, OPEN_STREET_MAP, SIMULATION_ASSUMPTIONS, SURPLUS_WINDOW } from '../mocks/corridorData';
+import type { BonusPickup, Coordinates, Corridor, RoutePoint, SimulationMode } from '../types/kvt';
 
 import type { Theme } from './TopControlBar';
 import { uiEase, uiSpring } from './motionStyle';
 import { AnimatedCounter, Toast } from './MotionPrimitives';
 import { TruckTelemetryPanel } from './TruckTelemetryPanel';
 import type { TelemetryLens } from './TruckTelemetryPanel';
-import { lengthKm, pathKm, scenarioDetour, scenarios } from './routeScenario';
+import { getRoadRoute, lengthKm, pathKm, scenarioDetour, scenarios } from './routeScenario';
 import type { RouteScenario, ScenarioId } from './routeScenario';
 
 type MapStyleMode = 'terrain' | 'blueprint';
 
 const MORNING_END = 570;
 const RETURN_START = SURPLUS_WINDOW.endHour * 60;
-const RETURN_END = BASELINE_CHARGE_WINDOW.startHour * 60;
 
 const PLAYBACK_MS = 34_000;
 const DEMO_PLAYBACK_MS = 8_500;
@@ -47,6 +46,11 @@ export function RouteMap({
   isActiveTab = true,
   demoPlayback,
   onDemoSeek,
+  onCreateBonusPickup,
+  onDeleteBonusPickup,
+  bonusPickups,
+  returnDriveMinutes,
+  returnPlanFeasible,
 }: {
   corridor: Corridor;
   mode: SimulationMode;
@@ -54,6 +58,11 @@ export function RouteMap({
   isActiveTab?: boolean;
   demoPlayback?: 'running' | 'paused';
   onDemoSeek?: () => void;
+  onCreateBonusPickup?: (input: { name: string; coordinates: Coordinates; description?: string }) => Promise<BonusPickup>;
+  onDeleteBonusPickup?: (pickupId: string) => Promise<void>;
+  bonusPickups: BonusPickup[];
+  returnDriveMinutes?: number;
+  returnPlanFeasible?: boolean;
 }) {
   const [selected, setSelected] = useState('depot');
   const [lens, setLens] = useState<TelemetryLens>('xray');
@@ -71,6 +80,16 @@ export function RouteMap({
   const [dragOverMap, setDragOverMap] = useState(false);
   const [hudOpen, setHudOpen] = useState(() => (typeof window !== 'undefined' ? window.innerWidth > 640 : true));
   const [cursorCoords, setCursorCoords] = useState<Coordinates>();
+  const [pendingPickup, setPendingPickup] = useState<Coordinates>();
+  const [pickupName, setPickupName] = useState('');
+  const [pickupDescription, setPickupDescription] = useState('');
+  const [pickupError, setPickupError] = useState('');
+  const [savingPickup, setSavingPickup] = useState(false);
+  const [activeBonusPickupId, setActiveBonusPickupId] = useState<string>();
+  const [morningDriveMinutes, setMorningDriveMinutes] = useState<number>();
+  const [morningRoadPath, setMorningRoadPath] = useState<Coordinates[]>();
+  const [roadDetour, setRoadDetour] = useState<{ path: Coordinates[]; segment: Coordinates[]; extraKm: number; durationMinutes: number }>();
+  const [routingError, setRoutingError] = useState('');
 
   const playRoute = isActiveTab && (demoPlayback === undefined ? playing : demoPlayback === 'running');
   const basePlaybackMs = demoPlayback === undefined ? PLAYBACK_MS : DEMO_PLAYBACK_MS;
@@ -138,11 +157,65 @@ export function RouteMap({
     () => (reordered ? [depot, ...stops.map(stop => stop.coordinates), depot] : corridor.outboundPath),
     [corridor, depot, reordered, stops],
   );
+  useEffect(() => {
+    const controller = new AbortController();
+    setMorningRoadPath(undefined);
+    const routePoints = [depot, ...stops.map(stop => stop.coordinates), depot];
+    void getRoadRoute(routePoints, controller.signal)
+      .then(route => {
+        setMorningRoadPath(route.path);
+        setMorningDriveMinutes(route.durationMinutes);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setMorningRoadPath(undefined);
+          setMorningDriveMinutes(pathKm(outboundPath) / SIMULATION_ASSUMPTIONS.averageRoadSpeedKmh * 60);
+        }
+      });
+    return () => controller.abort();
+  }, [depot, outboundPath, stops]);
+  const morningDisplayPath = morningRoadPath ?? corridor.outboundPath;
   const returnPath = optimized ? corridor.optimizedReturnPath : corridor.baselineReturnPath;
-  const detour = useMemo(
-    () => scenario && scenarioDetour(scenario.id === 'heatwave' ? outboundPath : returnPath, scenario),
-    [outboundPath, returnPath, scenario],
+  const returnKm = useMemo(() => pathKm(returnPath), [returnPath]);
+  const estimatedMorningDriveMinutes = morningDriveMinutes ?? pathKm(outboundPath) / SIMULATION_ASSUMPTIONS.averageRoadSpeedKmh * 60;
+  const estimatedReturnDriveMinutes = returnDriveMinutes ?? returnKm / SIMULATION_ASSUMPTIONS.averageRoadSpeedKmh * 60;
+  const morningEndMinute = FIRST_MINUTE + Math.max(1, estimatedMorningDriveMinutes);
+  const returnEndMinute = RETURN_START + Math.max(1, estimatedReturnDriveMinutes);
+  const heatwaveDetour = useMemo(
+    () => scenario?.id === 'heatwave' ? scenarioDetour(morningDisplayPath, scenario) : undefined,
+    [morningDisplayPath, scenario],
   );
+  useEffect(() => {
+    if (scenario?.id !== 'pickup' || corridor.pickupStops.length === 0) {
+      setRoadDetour(undefined);
+      setRoutingError('');
+      return;
+    }
+    const controller = new AbortController();
+    setRoadDetour(undefined);
+    setRoutingError('');
+    // The planned route includes only pickup stops backed by an approved booking.
+    // The active Bonus Pickup remains a map candidate until its booking is approved.
+    const pickupWaypoints = corridor.pickupStops.map(point => point.coordinates);
+    const uniquePickupWaypoints = pickupWaypoints.filter((point, index) =>
+      pickupWaypoints.findIndex(candidate => lengthKm(candidate, point) < 0.03) === index,
+    );
+    const waypoints = [returnPath[0], ...uniquePickupWaypoints, returnPath[returnPath.length - 1]];
+    void getRoadRoute(waypoints, controller.signal)
+      .then(route => setRoadDetour({
+        path: route.path,
+        segment: route.path,
+        extraKm: Math.max(0, route.distanceKm - returnKm),
+        durationMinutes: route.durationMinutes,
+      }))
+      .catch(cause => {
+        if (!controller.signal.aborted) setRoutingError(cause instanceof Error ? cause.message : 'Road route unavailable.');
+      });
+    return () => controller.abort();
+  }, [corridor.pickupStops, returnKm, returnPath, scenario]);
+  const detour = scenario?.id === 'pickup' ? roadDetour : heatwaveDetour;
+  const activePickupApproved = scenario?.id === 'pickup'
+    && corridor.pickupStops.some(point => lengthKm(point.coordinates, scenario.location) < 0.03);
 
   const morningKm = useMemo(() => corridor.route.morningLoopKm ?? pathKm(corridor.outboundPath), [corridor]);
   const sketchKm = useMemo(() => pathKm(outboundPath), [outboundPath]);
@@ -160,22 +233,21 @@ export function RouteMap({
     });
   }, [reordered, corridor.route.morningLegs, stops, morningKm, referenceSketchKm, depot]);
 
-  const returnKm = useMemo(() => pathKm(returnPath), [returnPath]);
   const scenarioDelay = scenario
-    ? scenarios[scenario.id].delayMinutes + (scenario.id === 'pickup' && detour
-      ? Math.round((detour.extraKm / Math.max(1, returnKm)) * (RETURN_END - RETURN_START))
+    ? scenario.id === 'pickup' && !activePickupApproved ? 0 : scenarios[scenario.id].delayMinutes + (scenario.id === 'pickup' && roadDetour
+      ? Math.max(0, Math.round(roadDetour.durationMinutes - estimatedReturnDriveMinutes))
       : 0)
     : 0;
   const extraDiesel = (scenarioDelay / 60) * (optimized ? ENERGY_MODEL.optimizedDieselLph : ENERGY_MODEL.baselineDieselLph);
 
   const legs = useMemo<TravelLeg[]>(() => [
-    { start: FIRST_MINUTE, end: MORNING_END + sequenceDelta + (scenario?.id === 'heatwave' ? scenarioDelay : 0), path: outboundPath, label: 'Morning loop' },
-    { start: RETURN_START, end: RETURN_END + (scenario?.id === 'pickup' ? scenarioDelay : 0), path: scenario?.id === 'pickup' ? detour?.path ?? returnPath : returnPath, label: optimized ? 'Green return' : 'Empty return' },
-  ], [sequenceDelta, scenario, scenarioDelay, outboundPath, optimized, returnPath, detour]);
+    { start: FIRST_MINUTE, end: morningEndMinute + (scenario?.id === 'heatwave' ? scenarioDelay : 0), path: morningDisplayPath, label: 'Morning loop' },
+    { start: RETURN_START, end: returnEndMinute + (scenario?.id === 'pickup' ? scenarioDelay : 0), path: scenario?.id === 'pickup' ? detour?.path ?? returnPath : returnPath, label: optimized ? 'Green return' : 'Empty return' },
+  ], [morningEndMinute, scenario, scenarioDelay, morningDisplayPath, optimized, returnEndMinute, returnPath, detour]);
 
   const bounds = useMemo(() => latLngBounds([
-    ...corridor.outboundPath, ...corridor.baselineReturnPath, ...returnPath, ...corridor.geofences.flatMap(zone => zone.polygon),
-  ].map(leafletPoint)), [corridor, returnPath]);
+    ...morningDisplayPath, ...corridor.baselineReturnPath, ...returnPath, ...corridor.geofences.flatMap(zone => zone.polygon),
+  ].map(leafletPoint)), [corridor, morningDisplayPath, returnPath]);
 
   const telemetry = getTelemetry(corridor, mode, minute, legs);
   const isParked = lengthKm(depot, telemetry.location) < 0.12;
@@ -232,7 +304,48 @@ export function RouteMap({
     setHudOpen(true);
     setCamera({ kind: 'stop', location });
     setToast(scenarios[id].label);
+    if (id === 'pickup') {
+      setActiveBonusPickupId(undefined);
+      setPendingPickup(location);
+      setPickupName('');
+      setPickupDescription('');
+      setPickupError('');
+    }
   }, []);
+
+  async function savePickup(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!pendingPickup || !pickupName.trim() || savingPickup || !onCreateBonusPickup) return;
+    setSavingPickup(true);
+    setPickupError('');
+    try {
+      const pickup = await onCreateBonusPickup({ name: pickupName.trim(), coordinates: pendingPickup, description: pickupDescription.trim() });
+      setActiveBonusPickupId(pickup.id);
+      setPendingPickup(undefined);
+    } catch (cause) {
+      setPickupError(cause instanceof Error ? cause.message : 'Could not save this pickup.');
+    } finally {
+      setSavingPickup(false);
+    }
+  }
+
+  async function clearScenario() {
+    const pickupId = scenario?.id === 'pickup' ? activeBonusPickupId : undefined;
+    setPendingPickup(undefined);
+    setScenario(undefined);
+    setActiveBonusPickupId(undefined);
+    setCamera({ kind: 'full' });
+    if (pickupId && onDeleteBonusPickup) await onDeleteBonusPickup(pickupId);
+  }
+
+  function previewSavedBonusPickup(pickup: BonusPickup) {
+    setScenario({ id: 'pickup', location: pickup.coordinates });
+    setActiveBonusPickupId(pickup.id);
+    setLens('xray');
+    setHudOpen(true);
+    setCamera({ kind: 'stop', location: pickup.coordinates });
+    setToast(`Pickup preview · ${pickup.name}`);
+  }
 
   function moveStop(index: number, direction: number) {
     const next = [...sequence];
@@ -308,7 +421,11 @@ export function RouteMap({
     }
   }
 
-  useRoutePlayback(playRoute, playbackMs, reduced, clock, setMinute, setPlaying);
+  useRoutePlayback(playRoute, playbackMs, reduced, clock, setMinute, setPlaying, {
+    morningEnd: morningEndMinute + (scenario?.id === 'heatwave' ? scenarioDelay : 0),
+    returnStart: RETURN_START,
+    returnEnd: returnEndMinute + (scenario?.id === 'pickup' ? scenarioDelay : 0),
+  });
 
   useEffect(() => {
     setAllowCarto(true);
@@ -326,13 +443,28 @@ export function RouteMap({
     setPlaying(value => !value);
   }
 
-  const morningProgress = minute < MORNING_END
-    ? Math.max(0, (minute - FIRST_MINUTE) / (MORNING_END - FIRST_MINUTE))
+  const morningProgress = minute < morningEndMinute
+    ? Math.max(0, (minute - FIRST_MINUTE) / Math.max(1, morningEndMinute - FIRST_MINUTE))
     : 1;
   const dockPercent = ((minute - FIRST_MINUTE) / (LAST_MINUTE - FIRST_MINUTE)) * 100;
 
   return (
     <>
+      {pendingPickup && createPortal(
+        <div className="bonus-pickup-dialog-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !savingPickup) setPendingPickup(undefined); }}>
+          <form className="bonus-pickup-dialog panel" role="dialog" aria-modal="true" aria-labelledby="bonus-pickup-title" onSubmit={savePickup}>
+            <div className="panel-top">
+              <div><h2 id="bonus-pickup-title">Save bonus pickup</h2><p className="caption">This map location will be available in Backhaul Booking.</p></div>
+              <button className="icon-button" type="button" aria-label="Close" disabled={savingPickup} onClick={() => setPendingPickup(undefined)}>×</button>
+            </div>
+            <label>Pickup name<input autoFocus required maxLength={90} value={pickupName} onChange={event => setPickupName(event.target.value)} placeholder="e.g. Local produce cooperative" /></label>
+            <label>Notes (optional)<input maxLength={120} value={pickupDescription} onChange={event => setPickupDescription(event.target.value)} placeholder="Cargo or pickup details" /></label>
+            <p className="caption kvt-metric">Map location: {formatCoords(pendingPickup)}</p>
+            {pickupError && <p className="inline-error" role="alert">{pickupError}</p>}
+            <div className="form-footer"><button className="button primary" type="submit" disabled={savingPickup || !pickupName.trim()}>{savingPickup ? 'Saving…' : 'Save pickup'}</button></div>
+          </form>
+        </div>, document.body,
+      )}
       {draggingScenario && createPortal(
         <motion.div
           className={`cargo-pointer-preview scenario-ghost tone-${draggingScenario}`}
@@ -407,14 +539,18 @@ export function RouteMap({
                   <button
                     type="button"
                     className="button secondary scenario-chip"
-                    onClick={() => { setScenario(undefined); setCamera({ kind: 'full' }); }}
+                    onClick={() => { void clearScenario(); }}
                   >
                     Clear
                   </button>
                 )}
                 {scenario && (
-                  <span className="pill orange kvt-metric">+{scenarioDelay}m · +{extraDiesel.toFixed(2)}L</span>
+                  scenario.id === 'pickup' && !activePickupApproved
+                    ? <span className="pill orange kvt-metric">Candidate only · needs approved booking</span>
+                    : <span className="pill orange kvt-metric">+{scenarioDelay}m · +{extraDiesel.toFixed(2)}L</span>
                 )}
+                {scenario?.id === 'pickup' && !detour && !routingError && <span className="pill muted kvt-metric">Routing pickup on road network…</span>}
+                {scenario?.id === 'pickup' && routingError && <span className="pill red kvt-metric">Road route unavailable · no straight-line fallback</span>}
               </div>
             </motion.div>
 
@@ -489,7 +625,7 @@ export function RouteMap({
               <RouteLayers
                 corridor={corridor}
                 optimized={optimized}
-                outboundPath={outboundPath}
+                outboundPath={morningDisplayPath}
                 returnPath={scenario?.id === 'pickup' ? detour?.path ?? returnPath : returnPath}
                 traveledPath={telemetry.traveled}
                 stops={stops}
@@ -502,7 +638,30 @@ export function RouteMap({
                 onPoint={pickPoint}
               />
 
-              {scenario && detour && (
+              {bonusPickups
+                .filter(point => !corridor.pickupStops.some(stop => stop.name === point.name && lengthKm(stop.coordinates, point.coordinates) < 0.03))
+                .filter(point => !scenario || scenario.id !== 'pickup' || lengthKm(point.coordinates, scenario.location) >= 0.03)
+                .map(point => (
+                  <Marker
+                    key={`bonus-${point.id}`}
+                    position={leafletPoint(point.coordinates)}
+                    icon={pickupScenarioPinIcon}
+                    title={`${point.name} · not booked`}
+                    zIndexOffset={700}
+                    eventHandlers={{ click: () => previewSavedBonusPickup(point) }}
+                  >
+                    <Tooltip>{point.name} · not booked</Tooltip>
+                  </Marker>
+                ))}
+
+              {scenario?.id === 'pickup' && !activePickupApproved && <Marker
+                position={leafletPoint(scenario.location)}
+                icon={pickupScenarioPinIcon}
+                zIndexOffset={1400}
+                title="Bonus pickup candidate · needs approved booking"
+              ><Tooltip>Bonus pickup candidate · needs approved booking</Tooltip></Marker>}
+
+              {scenario && detour && (scenario.id === 'heatwave' || activePickupApproved) && (
                 <>
                   <Polyline
                     key={scenario.id}
@@ -517,14 +676,14 @@ export function RouteMap({
                       dashArray: '8 6',
                     }}
                   />
-                  <Marker
-                    position={leafletPoint(scenario.location)}
-                    icon={scenario.id === 'heatwave' ? heatwavePinIcon : pickupScenarioPinIcon}
-                    zIndexOffset={1400}
-                    title={scenarios[scenario.id].label}
-                  >
-                    <Tooltip>{scenarios[scenario.id].label}</Tooltip>
-                  </Marker>
+                  {scenario.id === 'heatwave' && <Marker
+                      position={leafletPoint(scenario.location)}
+                      icon={heatwavePinIcon}
+                      zIndexOffset={1400}
+                      title={scenarios.heatwave.label}
+                    >
+                      <Tooltip>{scenarios.heatwave.label}</Tooltip>
+                    </Marker>}
                 </>
               )}
 
@@ -549,7 +708,7 @@ export function RouteMap({
               <Reorder.Group axis="x" values={sequence} onReorder={setSequence} className="vfx-strip-list">
                 {stops.map((point, index) => {
                   const slotCenter = (index + 0.5) / stops.length;
-                  const done = minute >= MORNING_END || morningProgress >= slotCenter + 0.14;
+                  const done = minute >= morningEndMinute || morningProgress >= slotCenter + 0.14;
                   const active = !done && minute >= FIRST_MINUTE && morningProgress >= index / stops.length;
                   const isSel = selected === point.id;
                   return (
@@ -577,13 +736,15 @@ export function RouteMap({
               </Reorder.Group>
               <div className="vfx-strip-meta kvt-metric">
                 <AnimatedCounter value={reordered ? sketchKm : morningKm} decimals={1} suffix=" km" />
+                <span className="vfx-strip-sub" title="Road distance for the approved return route">
+                  Return {returnKm.toFixed(1)} km · {optimized ? corridor.pickupStops.length : 0} approved pickups
+                </span>
+                {returnPlanFeasible === false && <span className="pill red kvt-metric">Route exceeds simulation limits</span>}
                 {reordered ? (
                   <button type="button" className="reset-link" onClick={() => setSequence(corridor.morningStops.map(stop => stop.id))}>
                     {sequenceDelta > 0 ? `+${sequenceDelta}m` : `${sequenceDelta}m`} · Reset
                   </button>
-                ) : (
-                  <span className="vfx-strip-sub"><PackageCheck size={11} /> {optimized ? corridor.pickupStops.length : 0}</span>
-                )}
+                ) : null}
               </div>
             </motion.div>
 
@@ -595,9 +756,9 @@ export function RouteMap({
                   mode={mode}
                   minute={minute}
                   morningStart={FIRST_MINUTE}
-                  morningEnd={MORNING_END + sequenceDelta + (scenario?.id === 'heatwave' ? scenarioDelay : 0)}
+                  morningEnd={morningEndMinute + (scenario?.id === 'heatwave' ? scenarioDelay : 0)}
                   returnStart={RETURN_START}
-                  returnEnd={RETURN_END + (scenario?.id === 'pickup' ? scenarioDelay : 0)}
+                  returnEnd={returnEndMinute + (scenario?.id === 'pickup' ? scenarioDelay : 0)}
                   power={telemetry.power}
                   quiet={telemetry.quiet}
                   inZone={!!telemetry.zone}
