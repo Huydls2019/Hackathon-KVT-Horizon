@@ -16,10 +16,11 @@ import { SiteFooter } from './components/SiteFooter';
 import { useSurfaceSpecularGlow } from './components/sparkFx';
 import { CommandPalette, ShortcutSheet, commandIcons, type CommandItem } from './components/CommandPalette';
 import { copyShiftBrief } from './components/shiftBrief';
-import { estimateLoadingMinutes, getRoadRoute } from './components/routeScenario';
+import { estimateColdEnergyKwh, estimateLoadingMinutes, optimizeMissionTour, pathKm } from './components/routeScenario';
+import type { ChargingWindowPlan } from './components/routeScenario';
 import { createBonusPickup, deleteBonusPickup, getBonusPickups, getCorridorData, getDriverCheckIns, getImpactMetrics, getOrders, hasConfirmedWashTicket, resetDemoData } from './services/api';
 import type { ShipmentOrder, Corridor, CorridorId, DriverCheckIn, ImpactKPIs, SimulationMode, BonusPickup, Coordinates } from './types/kvt';
-import { ENERGY_MODEL, SIMULATION_ASSUMPTIONS } from './mocks/corridorData';
+import { SIMULATION_ASSUMPTIONS } from './mocks/corridorData';
 
 const RouteMap = lazy(() => import('./components/RouteMap').then(module => ({ default: module.RouteMap })));
 const ChargingScheduler = lazy(() => import('./components/ChargingScheduler').then(module => ({ default: module.ChargingScheduler })));
@@ -35,8 +36,15 @@ interface CorridorSnapshot {
   optimized: ImpactKPIs;
   backhaulPlan?: {
     distanceKm: number; driveMinutes: number; loadingMinutes: number; arrivalHour: number;
-    availableChargeHours: number; requiredChargeHours: number; usableRangeKm: number;
-    timeFeasible: boolean; rangeFeasible: boolean; chargeFeasible: boolean;
+    availableChargeHours: number; requiredChargeHours: number;
+    timeFeasible: boolean; chargeFeasible: boolean; coldFeasible: boolean; capacityFeasible: boolean; cargoFeasible: boolean; allStopsVisited: boolean;
+    chargingWindows: ChargingWindowPlan[]; chargeKwh: number; chargeShortfallKwh: number; chargingCarbonKg: number;
+    lfpRemainingPercent: number; lfpUsedKwh: number; stopOrder: string[]; unservedStops: string[];
+    plannedStops: Array<{ name: string; coordinates: Coordinates; kind: 'delivery' | 'pickup' }>;
+    missionSegments: Array<{ path: Coordinates[]; startHour: number; endHour: number }>;
+    missionChargingWindows: ChargingWindowPlan[]; missionDwellWindows: Array<{ startHour: number; endHour: number }>;
+    missionChargingMinutes: number; missionChargingCarbonKg: number;
+    nextMissionCoolingKwh: number; nextMissionTargetKwh: number;
   };
 }
 
@@ -108,32 +116,76 @@ export function App() {
         getBonusPickups(id),
       ]);
       const approved = orders.filter(order => order.direction === 'backhaul' && order.compatibility.approved);
-      const locations = approved.reduce((points, order) => {
-        if (!points.some(point => point.name === order.pickup.name)) points.push(order.pickup);
+      const nextMissionOrders = orders.filter(order => order.direction === 'outbound' && order.compatibility.approved);
+      const nextMissionCoolingKwh = estimateColdEnergyKwh({
+        driveMinutes: pathKm(data.outboundPath) / SIMULATION_ASSUMPTIONS.averageRoadSpeedKmh * 60,
+        handlingMinutes: nextMissionOrders.reduce((sum, order) => sum + estimateLoadingMinutes(order), 0),
+        weightKg: nextMissionOrders.reduce((sum, order) => sum + order.weightKg, 0),
+        pallets: nextMissionOrders.reduce((sum, order) => sum + order.pallets, 0),
+      });
+      const deliveryStops = nextMissionOrders.reduce((points, order) => {
+        const existing = points.find(point => point.name === order.destination.name
+          && point.temperatureZone === order.temperatureZone && point.odorClass === order.odorClass
+          && point.coordinates.every((value, index) => value === order.destination.coordinates[index]));
+        const loadingMinutes = estimateLoadingMinutes(order);
+        if (existing) {
+          existing.loadingMinutes += loadingMinutes;
+          existing.weightKg += order.weightKg;
+          existing.pallets += order.pallets;
+        } else points.push({ name: order.destination.name, coordinates: order.destination.coordinates, kind: 'delivery' as const, mandatory: true, loadingMinutes, weightKg: order.weightKg, pallets: order.pallets, temperatureZone: order.temperatureZone, odorClass: order.odorClass });
         return points;
-      }, [] as Array<Pick<ShipmentOrder['pickup'], 'name' | 'coordinates'>>);
+      }, [] as Array<{ name: string; coordinates: Coordinates; kind: 'delivery'; mandatory: true; loadingMinutes: number; weightKg: number; pallets: number; temperatureZone: ShipmentOrder['temperatureZone']; odorClass: ShipmentOrder['odorClass'] }>);
+      const pickupStops = approved.reduce((points, order) => {
+        const existing = points.find(point => point.name === order.pickup.name
+          && point.temperatureZone === order.temperatureZone && point.odorClass === order.odorClass
+          && point.coordinates.every((value, index) => value === order.pickup.coordinates[index]));
+        const loadingMinutes = estimateLoadingMinutes(order);
+        if (existing) {
+          existing.loadingMinutes += loadingMinutes;
+          existing.weightKg += order.weightKg;
+          existing.pallets += order.pallets;
+        } else points.push({ name: order.pickup.name, coordinates: order.pickup.coordinates, kind: 'pickup' as const, mandatory: false, loadingMinutes, weightKg: order.weightKg, pallets: order.pallets, temperatureZone: order.temperatureZone, odorClass: order.odorClass });
+        return points;
+      }, [] as Array<{ name: string; coordinates: Coordinates; kind: 'pickup'; mandatory: false; loadingMinutes: number; weightKg: number; pallets: number; temperatureZone: ShipmentOrder['temperatureZone']; odorClass: ShipmentOrder['odorClass'] }>);
+      const missionStops = [...deliveryStops, ...pickupStops].map(stop => ({
+        ...stop,
+        serviceMinutes: stop.loadingMinutes,
+      }));
       let backhaulPlan: CorridorSnapshot['backhaulPlan'];
-      if (locations.length) {
+      if (missionStops.length) {
         try {
-          const route = await getRoadRoute([data.depot.coordinates, ...locations.map(point => point.coordinates), data.depot.coordinates]);
-          // Precompute the approved backhaul route before mounting Route Simulation.
-          data.optimizedReturnPath = route.path;
-          const loadingMinutes = approved.reduce((sum, order) => sum + estimateLoadingMinutes(order), 0);
-          const totalMinutes = route.durationMinutes + loadingMinutes;
-          const arrivalHour = SIMULATION_ASSUMPTIONS.backhaulDepartureHour + totalMinutes / 60;
-          const nextDepartureHour = SIMULATION_ASSUMPTIONS.nextDepartureHour;
-          const usableRangeKm = SIMULATION_ASSUMPTIONS.assumedVehicleRangeKm * (1 - SIMULATION_ASSUMPTIONS.rangeReservePercent / 100);
-          const availableChargeHours = Math.max(0, nextDepartureHour - arrivalHour);
-          const requiredChargeHours = Math.ceil(ENERGY_MODEL.shorePowerKwh / SIMULATION_ASSUMPTIONS.shorePowerKw);
+          const plan = await optimizeMissionTour(data.depot.coordinates, missionStops, data.carbon, nextMissionCoolingKwh, hasConfirmedWashTicket(checkIns, id));
+          // Plan all required deliveries and as many safe approved pickups as possible.
+          data.optimizedReturnPath = plan.path;
           backhaulPlan = {
-            distanceKm: route.distanceKm, driveMinutes: route.durationMinutes, loadingMinutes,
-            arrivalHour, availableChargeHours, requiredChargeHours, usableRangeKm,
-            timeFeasible: arrivalHour <= SIMULATION_ASSUMPTIONS.backhaulShiftEndHour,
-            rangeFeasible: route.distanceKm <= usableRangeKm,
-            chargeFeasible: availableChargeHours >= requiredChargeHours,
+            distanceKm: plan.distanceKm, driveMinutes: plan.driveMinutes, loadingMinutes: plan.loadingMinutes,
+            arrivalHour: plan.arrivalHour, availableChargeHours: plan.charging.availableHours,
+            requiredChargeHours: plan.charging.requiredHours,
+            timeFeasible: plan.timeFeasible, coldFeasible: plan.coldFeasible,
+            capacityFeasible: plan.capacityFeasible,
+            cargoFeasible: plan.cargoFeasible,
+            allStopsVisited: plan.allStopsVisited,
+            chargeFeasible: plan.charging.feasible, chargingWindows: plan.charging.windows,
+            chargeKwh: plan.charging.deliveredKwh, chargeShortfallKwh: plan.charging.shortfallKwh,
+            chargingCarbonKg: plan.charging.carbonKg, lfpRemainingPercent: plan.lfpRemainingPercent,
+            lfpUsedKwh: plan.lfpUsedKwh, stopOrder: plan.stopOrder, unservedStops: plan.unservedStops,
+            plannedStops: plan.plannedStops,
+            missionSegments: plan.missionSegments,
+            missionChargingWindows: plan.missionChargingWindows,
+            missionDwellWindows: plan.missionDwellWindows,
+            missionChargingMinutes: plan.missionChargingMinutes,
+            missionChargingCarbonKg: plan.missionChargingCarbonKg,
+            nextMissionCoolingKwh: plan.nextMissionCoolingKwh, nextMissionTargetKwh: plan.nextMissionTargetKwh,
           };
-        } catch {
+        } catch (cause) {
+          // Never leave the sample route on screen as if it included the
+          // approved pickups when the road-matrix calculation failed.
+          data.optimizedReturnPath = [];
           backhaulPlan = undefined;
+          if (version === generation.current) {
+            const reason = cause instanceof Error ? cause.message : 'Unknown routing error.';
+            setError(`Route optimization failed: ${reason}`);
+          }
         }
       }
       if (version === generation.current) setSnapshot({ corridor: data, orders, bonusPickups, checkIns, baseline, optimized, backhaulPlan });
@@ -499,8 +551,15 @@ export function App() {
                         onCreateBonusPickup={saveBonusPickup}
                         onDeleteBonusPickup={removeBonusPickup}
                         bonusPickups={snapshotForCorridor.bonusPickups}
-                        returnDriveMinutes={snapshotForCorridor.backhaulPlan?.driveMinutes}
-                        returnPlanFeasible={snapshotForCorridor.backhaulPlan ? snapshotForCorridor.backhaulPlan.timeFeasible && snapshotForCorridor.backhaulPlan.rangeFeasible && snapshotForCorridor.backhaulPlan.chargeFeasible : undefined}
+                        returnTripMinutes={snapshotForCorridor.backhaulPlan ? snapshotForCorridor.backhaulPlan.driveMinutes + snapshotForCorridor.backhaulPlan.loadingMinutes + snapshotForCorridor.backhaulPlan.missionChargingMinutes : undefined}
+                        returnPlanFeasible={snapshotForCorridor.backhaulPlan ? snapshotForCorridor.backhaulPlan.timeFeasible && snapshotForCorridor.backhaulPlan.coldFeasible && snapshotForCorridor.backhaulPlan.capacityFeasible && snapshotForCorridor.backhaulPlan.cargoFeasible && snapshotForCorridor.backhaulPlan.chargeFeasible && snapshotForCorridor.backhaulPlan.allStopsVisited : undefined}
+                        chargingWindows={snapshotForCorridor.backhaulPlan?.chargingWindows}
+                        missionChargingWindows={snapshotForCorridor.backhaulPlan?.missionChargingWindows}
+                        missionDwellWindows={snapshotForCorridor.backhaulPlan?.missionDwellWindows}
+                        missionSegments={snapshotForCorridor.backhaulPlan?.missionSegments}
+                        lfpRemainingPercent={snapshotForCorridor.backhaulPlan?.lfpRemainingPercent}
+                        lfpUsedKwh={snapshotForCorridor.backhaulPlan?.lfpUsedKwh}
+                        plannedStops={snapshotForCorridor.backhaulPlan?.plannedStops}
                       />
                     )}
                     {id === 'energy' && <ChargingScheduler isActiveTab={isActive} corridor={snapshotForCorridor.corridor} mode={simulationMode} backhaulPlan={snapshotForCorridor.backhaulPlan} />}

@@ -1,4 +1,4 @@
-import { BASELINE_CHARGE_WINDOW, SURPLUS_WINDOW } from '../mocks/corridorData';
+import { BASELINE_CHARGE_WINDOW } from '../mocks/corridorData';
 import type { Coordinates, Corridor, SimulationMode } from '../types/kvt';
 import type { PowerState } from './TruckTelemetryPanel';
 import { lengthKm } from './routeScenario';
@@ -79,20 +79,37 @@ export interface TravelLeg {
   label: string;
 }
 
-export function getTelemetry(corridor: Corridor, mode: SimulationMode, minute: number, legs: TravelLeg[]) {
+export function getTelemetry(
+  corridor: Corridor,
+  mode: SimulationMode,
+  minute: number,
+  legs: TravelLeg[],
+  chargingWindows: Array<{ startHour: number; endHour: number }> = [],
+  missionDwellWindows: Array<{ startHour: number; endHour: number }> = [],
+) {
   const optimized = mode === 'optimized';
   const leg = legs.find(item => minute >= item.start && minute < item.end);
-  const fraction = leg ? (minute - leg.start) / Math.max(1, leg.end - leg.start) : 0;
+  const dwellWindow = leg && missionDwellWindows.find(window => minute >= window.startHour * 60 && minute < window.endHour * 60);
+  const legDwellWindows = leg ? missionDwellWindows.filter(window => window.startHour * 60 >= leg.start && window.endHour * 60 <= leg.end) : [];
+  const totalDwellMinutes = legDwellWindows.reduce((sum, window) => sum + (window.endHour - window.startHour) * 60, 0);
+  const elapsedDwellMinutes = legDwellWindows.reduce((sum, window) =>
+    sum + Math.max(0, Math.min(minute, window.endHour * 60) - window.startHour * 60), 0);
+  const activeLegMinutes = leg ? Math.max(1, leg.end - leg.start - totalDwellMinutes) : 1;
+  const fraction = leg ? (minute - leg.start - elapsedDwellMinutes) / activeLegMinutes : 0;
   const progress = leg ? traceRouteProgress(leg.path, fraction) : null;
-  const location = progress ? progress.location : corridor.depot.coordinates;
+  const location = dwellWindow ? corridor.depot.coordinates : progress ? progress.location : corridor.depot.coordinates;
   const bearing = progress ? progress.bearing : 45;
   const traveled = progress ? progress.traveled : [];
   const zone = corridor.geofences.find(item => containsPoint(location, item.polygon));
   const quiet = optimized && !!zone;
-  const shorePower = optimized && minute >= SURPLUS_WINDOW.startHour * 60 && minute < SURPLUS_WINDOW.endHour * 60;
+  const hour = minute / 60;
+  const chargingNow = optimized && chargingWindows.some(window => hour >= window.startHour && hour < window.endHour);
+  const shorePower = chargingNow && (!leg || !!dwellWindow);
   const evening = !optimized && minute >= BASELINE_CHARGE_WINDOW.startHour * 60 && minute < BASELINE_CHARGE_WINDOW.endHour * 60;
-  const phase = leg?.label ?? (shorePower ? 'Solar pre-cool' : evening ? 'Evening grid' : 'Depot standby');
-  const power: PowerState = quiet ? 'Quiet' : shorePower || evening ? 'Shore' : leg ? 'Transit' : 'Standby';
+  const phase = dwellWindow
+    ? shorePower ? 'Depot e-TRU charging' : 'Depot charging wait'
+    : leg?.label ?? (shorePower ? 'Solar pre-cool' : evening ? 'Evening grid' : 'Depot standby');
+  const power: PowerState = dwellWindow && !shorePower ? 'Standby' : quiet ? 'Quiet' : shorePower || evening ? 'Shore' : leg ? 'Transit' : 'Standby';
   return { location, bearing, traveled, zone, quiet, phase, power };
 }
 

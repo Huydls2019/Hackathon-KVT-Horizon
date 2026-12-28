@@ -11,6 +11,23 @@ import type { Theme } from './TopControlBar';
 
 export type CameraTarget = { kind: 'full' | 'follow' | 'geofence' } | { kind: 'stop'; location: Coordinates };
 export const leafletPoint = ([lat, lng]: Coordinates): [number, number] => [lat, lng];
+function pointDistanceMeters(a: Coordinates, b: Coordinates) {
+  const meanLat = (a[0] + b[0]) * Math.PI / 360;
+  return 111_195 * Math.hypot(a[0] - b[0], (a[1] - b[1]) * Math.cos(meanLat));
+}
+
+function routeAlignedPoint(point: Coordinates, path: Coordinates[]): Coordinates {
+  let nearest = point;
+  let nearestDistance = 180;
+  for (const candidate of path) {
+    const distance = pointDistanceMeters(point, candidate);
+    if (distance < nearestDistance) {
+      nearest = candidate;
+      nearestDistance = distance;
+    }
+  }
+  return nearest;
+}
 const pinIcons = {
   depot: '<path d="M3 21V9l9-6 9 6v12H3Z"/><path d="M8 21v-8h8v8M8 17h8"/>',
   pickup: '<path d="M4 7l8-4 8 4v10l-8 4-8-4V7Zm0 0 8 4 8-4m-8 4v10"/>',
@@ -201,10 +218,12 @@ export const RouteLayers = memo(function RouteLayers({
   returnPath,
   traveledPath,
   stops,
+  plannedStops = [],
   selected,
   morningProgress,
   engagedZoneId,
   legDistancesKm = [],
+  showLegMarkers = true,
   shoreActive = false,
   theme = 'dark',
   onPoint,
@@ -215,10 +234,12 @@ export const RouteLayers = memo(function RouteLayers({
   returnPath: Coordinates[];
   traveledPath: Coordinates[];
   stops: RoutePoint[];
+  plannedStops?: Array<{ name: string; coordinates: Coordinates; kind: 'delivery' | 'pickup' }>;
   selected: string;
   morningProgress: number;
   engagedZoneId?: string;
   legDistancesKm?: number[];
+  showLegMarkers?: boolean;
   shoreActive?: boolean;
   theme?: Theme;
   onPoint: (point: RoutePoint) => void;
@@ -249,10 +270,12 @@ export const RouteLayers = memo(function RouteLayers({
     const offsets = corridor.id === 'jeju' ? [0, 22, -22] : [0, 0, 0];
     return stops.map((point, index) => {
       const slotCenter = (index + 0.5) / stops.length;
+      const passedByTruck = traveledPath.some(position => pointDistanceMeters(position, point.coordinates) <= 85);
       const state: 'done' | 'active' | 'queued' =
-        morningProgress >= slotCenter + 0.14
+        passedByTruck || morningProgress >= slotCenter + 0.14
           ? 'done'
-          : morningProgress >= index / stops.length && morningProgress > 0
+          : (traveledPath.some(position => pointDistanceMeters(position, point.coordinates) <= 180)
+            || morningProgress >= index / stops.length && morningProgress > 0)
             ? 'active'
             : 'queued';
       return buildWaypointIcon('delivery', {
@@ -263,7 +286,18 @@ export const RouteLayers = memo(function RouteLayers({
         labelTag: shortStopLabel(point.name),
       });
     });
-  }, [corridor, stops, selected, morningProgress]);
+  }, [corridor, stops, selected, morningProgress, traveledPath]);
+
+  const alignedDeliveryPositions = useMemo(
+    () => stops.map(point => plannedStops.find(stop => stop.kind === 'delivery' && stop.name === point.name)?.coordinates
+      ?? routeAlignedPoint(point.coordinates, returnPath)),
+    [plannedStops, returnPath, stops],
+  );
+  const alignedPickupPositions = useMemo(
+    () => corridor.pickupStops.map(point => plannedStops.find(stop => stop.kind === 'pickup' && stop.name === point.name)?.coordinates
+      ?? routeAlignedPoint(point.coordinates, returnPath)),
+    [corridor.pickupStops, plannedStops, returnPath],
+  );
 
   const pickupIcons = useMemo(
     () =>
@@ -293,7 +327,7 @@ export const RouteLayers = memo(function RouteLayers({
   );
 
   const legMarkers = useMemo(() => {
-    if (!stops.length) return [];
+    if (!stops.length || !showLegMarkers) return [];
     const nodes: Coordinates[] = [corridor.depot.coordinates, ...stops.map(s => s.coordinates)];
     return stops.map((_, idx) => {
       const from = nodes[idx];
@@ -309,7 +343,7 @@ export const RouteLayers = memo(function RouteLayers({
         icon: buildLegDistanceIcon(km, active),
       };
     });
-  }, [corridor.depot.coordinates, legDistancesKm, morningProgress, stops]);
+  }, [corridor.depot.coordinates, legDistancesKm, morningProgress, showLegMarkers, stops]);
 
   return (
     <>
@@ -427,7 +461,7 @@ export const RouteLayers = memo(function RouteLayers({
       {stops.map((point, index) => (
         <Marker
           key={point.id}
-          position={leafletPoint(point.coordinates)}
+          position={leafletPoint(optimized ? alignedDeliveryPositions[index] : point.coordinates)}
           title={point.name}
           icon={stopIcons[index]}
           zIndexOffset={selected === point.id ? 1350 : 900}
@@ -438,7 +472,7 @@ export const RouteLayers = memo(function RouteLayers({
       {optimized && corridor.pickupStops.map((point, index) => (
         <Marker
           key={point.id}
-          position={leafletPoint(point.coordinates)}
+          position={leafletPoint(alignedPickupPositions[index])}
           icon={pickupIcons[index]}
           title={point.name}
           zIndexOffset={selected === point.id ? 1350 : 880}

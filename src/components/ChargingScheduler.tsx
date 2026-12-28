@@ -32,7 +32,7 @@ import { GridCarbonScene } from './scenes/GridCarbonScene';
 import { uiEase } from './motionStyle';
 
 const HOURS = 24;
-const CHARGE_HOURS = Math.max(1, Math.ceil(ENERGY_MODEL.shorePowerKwh / SIMULATION_ASSUMPTIONS.shorePowerKw));
+const CHARGE_HOURS = SURPLUS_WINDOW.endHour - SURPLUS_WINDOW.startHour;
 const LAST_START = HOURS - CHARGE_HOURS;
 
 const snapHour = (hour: number) => Math.min(LAST_START, Math.max(0, Math.round(hour)));
@@ -40,7 +40,7 @@ const inWindow = (hour: number, window: { startHour: number; endHour: number }) 
   hour >= window.startHour && hour < window.endHour;
 const windowLabel = (start: number) => formatWindow({ startHour: start, endHour: start + CHARGE_HOURS });
 
-function tariffProjection(start: number, { economics }: Corridor) {
+function tariffProjection(start: number, { economics }: Corridor, chargeKwh: number) {
   const prices = Array.from({ length: CHARGE_HOURS }, (_, index) => {
     const hour = start + index;
     if (inWindow(hour, SURPLUS_WINDOW)) return economics.middayPerKwh;
@@ -50,10 +50,16 @@ function tariffProjection(start: number, { economics }: Corridor) {
   const low = Math.min(economics.middayPerKwh, economics.eveningPerKwh);
   const high = Math.max(economics.middayPerKwh, economics.eveningPerKwh);
   const diesel = ENERGY_MODEL.optimizedDieselLph * ENERGY_MODEL.coolingHours * economics.dieselPerLitre;
-  const total = (fallback: number) =>
-    diesel +
-    (prices.reduce<number>((sum, price) => sum + (price ?? fallback), 0) * ENERGY_MODEL.shorePowerKwh) /
-      CHARGE_HOURS;
+  const total = (fallback: number) => {
+    let remaining = Math.max(0, chargeKwh);
+    const orderedPrices = prices.map(price => price ?? fallback).sort((a, b) => a - b);
+    const chargeCost = orderedPrices.reduce((sum, price) => {
+      const energy = Math.min(remaining, SIMULATION_ASSUMPTIONS.shorePowerKw);
+      remaining -= energy;
+      return sum + price * energy;
+    }, 0);
+    return diesel + chargeCost;
+  };
   return { low: total(low), high: total(high), missingTariff: prices.includes(undefined) };
 }
 
@@ -106,8 +112,14 @@ export function ChargingScheduler({ corridor, mode, isActiveTab, backhaulPlan }:
   isActiveTab: boolean;
   backhaulPlan?: {
     distanceKm: number; driveMinutes: number; loadingMinutes: number; arrivalHour: number;
-    availableChargeHours: number; requiredChargeHours: number; usableRangeKm: number;
-    timeFeasible: boolean; rangeFeasible: boolean; chargeFeasible: boolean;
+    availableChargeHours: number; requiredChargeHours: number;
+    timeFeasible: boolean; chargeFeasible: boolean; coldFeasible: boolean; capacityFeasible: boolean; cargoFeasible: boolean; allStopsVisited: boolean;
+    chargingWindows: Array<{ startHour: number; endHour: number; energyKwh: number; carbonKg: number }>;
+    missionChargingWindows: Array<{ startHour: number; endHour: number; energyKwh: number; carbonKg: number }>;
+    missionChargingMinutes: number; missionChargingCarbonKg: number;
+    chargeKwh: number; chargeShortfallKwh: number; chargingCarbonKg: number;
+    lfpRemainingPercent: number; lfpUsedKwh: number; stopOrder: string[]; unservedStops: string[];
+    nextMissionCoolingKwh: number; nextMissionTargetKwh: number;
   };
 }) {
   const [scheduleId, setScheduleId] = useState<EnergySchedule['id']>('same-day');
@@ -123,6 +135,9 @@ export function ChargingScheduler({ corridor, mode, isActiveTab, backhaulPlan }:
         ? SURPLUS_WINDOW.startHour
         : BASELINE_CHARGE_WINDOW.startHour;
   const activeEnd = activeStart + CHARGE_HOURS;
+  const chargeTargetKwh = backhaulPlan?.chargeKwh ?? ENERGY_MODEL.shorePowerKwh;
+  const requiredChargeHours = backhaulPlan?.requiredChargeHours ?? chargeTargetKwh / SIMULATION_ASSUMPTIONS.shorePowerKw;
+  const energyPerSelectedWindow = Math.min(chargeTargetKwh, CHARGE_HOURS * SIMULATION_ASSUMPTIONS.shorePowerKw);
 
   const selectHour = useCallback(
     (hour: number) => {
@@ -186,16 +201,16 @@ export function ChargingScheduler({ corridor, mode, isActiveTab, backhaulPlan }:
         : 'neutral';
 
   const overnight = scheduleId === 'overnight';
-  const deadline = overnight ? HOURS + 2 : SURPLUS_WINDOW.endHour;
-  const timing =
-    activeEnd > deadline
-      ? 'Past 14:00 load'
-      : overnight
-        ? 'Held to 04:00'
-        : '14:00 ready';
+  const deadline = overnight ? HOURS + 4 : SURPLUS_WINDOW.endHour;
+  const targetFits = backhaulPlan
+    ? backhaulPlan.chargeFeasible
+    : activeStart + requiredChargeHours <= deadline;
+  const timing = targetFits
+    ? `Estimated top-up fits in the available depot time`
+    : `Estimated top-up needs ${requiredChargeHours.toFixed(1)} h; not enough depot time`;
 
-  const cost = tariffProjection(activeStart, corridor);
-  const peakCost = tariffProjection(BASELINE_CHARGE_WINDOW.startHour, corridor);
+  const cost = tariffProjection(activeStart, corridor, chargeTargetKwh);
+  const peakCost = tariffProjection(BASELINE_CHARGE_WINDOW.startHour, corridor, chargeTargetKwh);
   const selectedCarbonMid = (minCarbon + maxCarbon) / 2;
   const peakCarbonMid = (corridor.eveningCarbonRange[0] + corridor.eveningCarbonRange[1]) / 2;
   const carbonCutPct = Math.round((1 - selectedCarbonMid / Math.max(1, peakCarbonMid)) * 100);
@@ -205,6 +220,7 @@ export function ChargingScheduler({ corridor, mode, isActiveTab, backhaulPlan }:
   const localCost =
     formatter.format(cost.low) + (cost.high !== cost.low ? `–${formatter.format(cost.high)}` : '');
   const zone = corridor.id === 'jeju' ? 'KST' : 'ICT';
+  const formatPlanHour = (hour: number) => `${String(Math.floor(hour) % 24).padStart(2, '0')}:${String(Math.round((hour % 1) * 60) % 60).padStart(2, '0')}${hour >= HOURS ? ' (+1d)' : ''}`;
 
   const peakMaxG = Math.max(peakCarbonMid, ...corridor.carbon.map(c => c.gramsCo2PerKwh));
   const carbonBarPct = Math.min(100, Math.round((selectedCarbonMid / Math.max(1, peakMaxG)) * 100));
@@ -297,13 +313,25 @@ export function ChargingScheduler({ corridor, mode, isActiveTab, backhaulPlan }:
           <div className="notice scan-active" role="status">
             <Clock3 size={16} />
             <div>
-              <strong>Backhaul feasibility · {backhaulPlan.timeFeasible && backhaulPlan.rangeFeasible && backhaulPlan.chargeFeasible ? 'within assumptions' : 'check required'}</strong>
+              <strong>Continuous route · {backhaulPlan.timeFeasible && backhaulPlan.coldFeasible && backhaulPlan.capacityFeasible && backhaulPlan.cargoFeasible && backhaulPlan.chargeFeasible && backhaulPlan.allStopsVisited ? 'within assumptions' : 'check required'}</strong>
               <small>
-                {backhaulPlan.distanceKm.toFixed(1)} road km (assumed usable range {backhaulPlan.usableRangeKm.toFixed(0)} km with reserve) · {Math.round(backhaulPlan.driveMinutes)} min driving + {backhaulPlan.loadingMinutes} min assumed loading · ETA depot {String(Math.floor(backhaulPlan.arrivalHour) % 24).padStart(2, '0')}:{String(Math.round((backhaulPlan.arrivalHour % 1) * 60)).padStart(2, '0')}.
+                {backhaulPlan.distanceKm.toFixed(1)} road km · {Math.round(backhaulPlan.driveMinutes)} min driving + {backhaulPlan.loadingMinutes} min assumed stop service · depot ETA {formatPlanHour(backhaulPlan.arrivalHour)}.
+                {` Route order: ${backhaulPlan.stopOrder.join(' → ')}.`}
                 {backhaulPlan.timeFeasible ? ' Return fits before 22:00.' : ' Return is after the assumed 22:00 shift end.'}
-                {backhaulPlan.chargeFeasible ? ` ${backhaulPlan.availableChargeHours.toFixed(1)} h remain for the assumed ${backhaulPlan.requiredChargeHours} h charge before 04:00.` : ` Only ${backhaulPlan.availableChargeHours.toFixed(1)} h remain before 04:00; assumed charge needs ${backhaulPlan.requiredChargeHours} h.`}
-                {!backhaulPlan.rangeFeasible && ' Route exceeds the assumed usable vehicle range.'}
-                {' '}Range, shift and charger values are simulation assumptions.
+                {` LFP/e-TRU uses an estimated ${backhaulPlan.lfpUsedKwh.toFixed(1)} kWh on this route and returns at ${backhaulPlan.lfpRemainingPercent.toFixed(0)}%.`}
+                {backhaulPlan.missionChargingWindows.length > 0 && ` To continue the route, the truck returns to the depot for ${backhaulPlan.missionChargingMinutes.toFixed(0)} min of e-TRU charging (${backhaulPlan.missionChargingWindows.reduce((sum, window) => sum + window.energyKwh, 0).toFixed(1)} kWh, ${backhaulPlan.missionChargingCarbonKg.toFixed(2)} kg CO₂e).`}
+                {backhaulPlan.missionChargingWindows.length > 0 && ` In-route depot charge slots: ${backhaulPlan.missionChargingWindows.map(window => `${formatPlanHour(window.startHour)}–${formatPlanHour(window.endHour)}`).join(', ')}.`}
+                {` Next mission estimate: ${backhaulPlan.nextMissionCoolingKwh.toFixed(1)} kWh for cooling + reserve; it needs ${backhaulPlan.nextMissionTargetKwh.toFixed(1)} kWh available.`}
+                {backhaulPlan.chargeKwh <= 0.05
+                  ? ' LFP already covers that estimate, so no recharge is scheduled.'
+                  : ` ${backhaulPlan.availableChargeHours.toFixed(1)} depot hours available; recharge only ${backhaulPlan.chargeKwh.toFixed(1)} kWh (${backhaulPlan.requiredChargeHours.toFixed(1)} h at ${SIMULATION_ASSUMPTIONS.shorePowerKw} kW)`}
+                {backhaulPlan.chargeKwh > 0.05 && !backhaulPlan.chargeFeasible && `; short ${backhaulPlan.chargeShortfallKwh.toFixed(1)} kWh before next departure.`}
+                {backhaulPlan.chargingWindows.length > 0 && ` Lowest-carbon slots: ${backhaulPlan.chargingWindows.map(window => `${formatPlanHour(window.startHour)}–${formatPlanHour(window.endHour)} (${window.energyKwh.toFixed(1)} kWh)`).join(', ')}. Estimated charging carbon ${backhaulPlan.chargingCarbonKg.toFixed(2)} kg CO₂e.`}
+                {!backhaulPlan.coldFeasible && ' LFP/e-TRU energy is insufficient to complete a depot-to-depot leg.'}
+                {!backhaulPlan.capacityFeasible && ' Cargo exceeds vehicle payload or pallet capacity during this order.'}
+                {!backhaulPlan.cargoFeasible && ' The selected order mixes incompatible temperature or odor classes.'}
+                {backhaulPlan.unservedStops.length > 0 && ` These pickups do not fit this safe route: ${backhaulPlan.unservedStops.join(', ')}.`}
+                {' '}Cold-system draw, depot shore-power and shift values are simulation assumptions.
               </small>
             </div>
           </div>
@@ -408,9 +436,9 @@ export function ChargingScheduler({ corridor, mode, isActiveTab, backhaulPlan }:
 
         <article className={`panel ce-card tone-${signal}`}>
           <div className="ce-head">
-            <span className="kvt-metric ce-step">Refrigeration · {ENERGY_MODEL.shorePowerKwh} kWh</span>
-            <span className={`pill kvt-metric ${activeEnd > deadline ? 'orange' : 'green'}`}>
-              <CheckCircle2 size={11} aria-hidden="true" /> {activeEnd > deadline ? 'Late' : 'Ready'}
+            <span className="kvt-metric ce-step">LFP/e-TRU · {chargeTargetKwh.toFixed(1)} kWh estimated top-up</span>
+            <span className={`pill kvt-metric ${targetFits ? 'green' : 'orange'}`}>
+              <CheckCircle2 size={11} aria-hidden="true" /> {targetFits ? 'Target fits' : 'Partial window'}
             </span>
           </div>
           <TruckChargeVisual signal={signal} overnight={overnight} />
@@ -442,7 +470,7 @@ export function ChargingScheduler({ corridor, mode, isActiveTab, backhaulPlan }:
               </div>
             </LayoutGroup>
             <small className="kvt-metric ce-status-line">
-              <Snowflake size={11} aria-hidden="true" /> {timing}
+              <Snowflake size={11} aria-hidden="true" /> Up to {energyPerSelectedWindow.toFixed(1)} kWh in this {CHARGE_HOURS} h comparison window · {requiredChargeHours.toFixed(1)} h estimated top-up at {SIMULATION_ASSUMPTIONS.shorePowerKw} kW · {timing}
               {overnight && ` · ${LFP_SELF_DISCHARGE.overnight}`}
             </small>
           </div>

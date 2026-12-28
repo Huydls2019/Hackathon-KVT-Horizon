@@ -23,14 +23,19 @@ export const ENERGY_MODEL = { coolingHours: 10, baselineDieselLph: 3, optimizedD
 export const SIMULATION_ASSUMPTIONS = {
   averageRoadSpeedKmh: 35,
   shorePowerKw: 7,
+  lfpCapacityKwh: 33,
+  lfpStartSocPercent: 88,
+  lfpReservePercent: 20,
+  doorOpenCoolingMultiplier: 1.25,
+  coolingLoadWeightFactor: 0.15,
+  coolingLoadPalletFactor: 0.10,
   loadingSetupMinutes: 8,
   loadingMinutesPer100Kg: 1.5,
   loadingMinutesPerPallet: 4,
   backhaulDepartureHour: 14,
+  missionDepartureHour: 4,
   backhaulShiftEndHour: 22,
   nextDepartureHour: 28,
-  assumedVehicleRangeKm: 180,
-  rangeReservePercent: 20,
 } as const;
 export const REFERENCE_EMPTY_RATE_PERCENT = 50;
 export const LFP_SELF_DISCHARGE = { overnight: '<0.1%', monthly: '1–2%/month' } as const;

@@ -1,12 +1,19 @@
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'framer-motion';
 import { Box, Camera, Flame, ShieldCheck, Truck, Warehouse, X, Zap } from 'lucide-react';
-import { BASELINE_CHARGE_WINDOW, ENERGY_MODEL, SURPLUS_WINDOW } from '../mocks/corridorData';
+import { BASELINE_CHARGE_WINDOW, ENERGY_MODEL, SIMULATION_ASSUMPTIONS, SURPLUS_WINDOW } from '../mocks/corridorData';
 import type { Corridor, SimulationMode } from '../types/kvt';
 import { ColdChainScene } from './scenes/ColdChainScene';
 import { uiEase } from './motionStyle';
 
 export type TelemetryLens = 'xray' | 'cam';
 export type PowerState = 'Quiet' | 'Shore' | 'Transit' | 'Standby';
+type LfpPlan = {
+  remainingPercent: number;
+  usedKwh: number;
+  chargingWindows: Array<{ startHour: number; endHour: number; energyKwh: number }>;
+  missionChargingWindows: Array<{ startHour: number; endHour: number; energyKwh: number }>;
+  missionDwellWindows: Array<{ startHour: number; endHour: number }>;
+};
 
 export interface TruckTelemetryPanelProps {
   corridor: Corridor;
@@ -16,6 +23,7 @@ export interface TruckTelemetryPanelProps {
   morningEnd: number;
   returnStart: number;
   returnEnd: number;
+  lfpPlan?: LfpPlan;
   power: PowerState;
   quiet: boolean;
   inZone: boolean;
@@ -48,6 +56,7 @@ function deriveTruckMetrics(input: {
   morningEnd: number;
   returnStart: number;
   returnEnd: number;
+  lfpPlan?: LfpPlan;
   mode: SimulationMode;
   power: PowerState;
   quiet: boolean;
@@ -57,7 +66,7 @@ function deriveTruckMetrics(input: {
   pickupCount: number;
 }) {
   const {
-    minute, morningStart, morningEnd, returnStart, returnEnd,
+    minute, morningStart, morningEnd, returnStart, returnEnd, lfpPlan,
     mode, power, quiet, hasHeatwave, hasBonusPickup, maxPallets, pickupCount,
   } = input;
   const optimized = mode === 'optimized';
@@ -86,7 +95,33 @@ function deriveTruckMetrics(input: {
   } else {
     socPercent = optimized ? 72 : 46;
   }
-  socPercent = clamp(socPercent, 20, 99);
+  if (optimized && lfpPlan) {
+    if (minute <= returnEnd) {
+      const totalDwellMinutes = lfpPlan.missionDwellWindows.reduce(
+        (sum, window) => sum + (window.endHour - window.startHour) * 60, 0);
+      const elapsedDwellMinutes = lfpPlan.missionDwellWindows.reduce((sum, window) =>
+        sum + Math.max(0, Math.min(minute, window.endHour * 60) - window.startHour * 60), 0);
+      const activeMissionMinutes = Math.max(1, returnEnd - morningStart - totalDwellMinutes);
+      const activeElapsedMinutes = clamp(minute - morningStart - elapsedDwellMinutes, 0, activeMissionMinutes);
+      const missionProgress = activeElapsedMinutes / activeMissionMinutes;
+      const currentHour = minute / 60;
+      const missionChargedKwh = lfpPlan.missionChargingWindows.reduce((sum, window) => {
+        const elapsed = Math.max(0, Math.min(currentHour, window.endHour) - window.startHour);
+        return sum + Math.min(window.energyKwh, elapsed * SIMULATION_ASSUMPTIONS.shorePowerKw);
+      }, 0);
+      const usedKwh = lfpPlan.usedKwh * missionProgress;
+      socPercent = SIMULATION_ASSUMPTIONS.lfpStartSocPercent
+        + (missionChargedKwh - usedKwh) / SIMULATION_ASSUMPTIONS.lfpCapacityKwh * 100;
+    } else {
+      const currentHour = minute / 60;
+      const chargedKwh = lfpPlan.chargingWindows.reduce((sum, window) => {
+        const elapsed = Math.max(0, Math.min(currentHour, window.endHour) - window.startHour);
+        return sum + Math.min(window.energyKwh, elapsed * SIMULATION_ASSUMPTIONS.shorePowerKw);
+      }, 0);
+      socPercent = lfpPlan.remainingPercent + chargedKwh / SIMULATION_ASSUMPTIONS.lfpCapacityKwh * 100;
+    }
+  }
+  socPercent = clamp(socPercent, 0, 100);
 
   let tempC = 3.4;
   if (optimized && minute >= surplusStart && minute < surplusEnd) {
@@ -133,7 +168,7 @@ function MiniArcGauge({
 }) {
   const radius = 26;
   const arcLength = Math.PI * radius;
-  const dashOffset = arcLength * (1 - clamp(ratio, 0.05, 1));
+  const dashOffset = arcLength * (1 - clamp(ratio, 0, 1));
   const strokeToken = tone === 'terra' ? 'var(--terracotta)' : tone === 'ochre' ? 'var(--ochre)' : 'var(--sage)';
 
   return (
@@ -163,7 +198,7 @@ function MiniArcGauge({
  */
 export function TruckTelemetryPanel(props: TruckTelemetryPanelProps) {
   const {
-    corridor, mode, minute, morningStart, morningEnd, returnStart, returnEnd,
+    corridor, mode, minute, morningStart, morningEnd, returnStart, returnEnd, lfpPlan,
     power, quiet, inZone, selected, summary, shortSpec, photo, coordsLabel,
     lens, onLensChange, hasHeatwave, hasBonusPickup, onSelectDepot, onSelectTruck, onCollapse,
   } = props;
@@ -173,6 +208,7 @@ export function TruckTelemetryPanel(props: TruckTelemetryPanelProps) {
   const metrics = deriveTruckMetrics({
     minute, morningStart, morningEnd, returnStart, returnEnd,
     mode, power, quiet, hasHeatwave, hasBonusPickup,
+    lfpPlan,
     maxPallets: corridor.truck.maxPallets,
     pickupCount: corridor.pickupStops.length,
   });

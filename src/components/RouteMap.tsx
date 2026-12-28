@@ -20,8 +20,8 @@ import { uiEase, uiSpring } from './motionStyle';
 import { AnimatedCounter, Toast } from './MotionPrimitives';
 import { TruckTelemetryPanel } from './TruckTelemetryPanel';
 import type { TelemetryLens } from './TruckTelemetryPanel';
-import { getRoadRoute, lengthKm, pathKm, scenarioDetour, scenarios } from './routeScenario';
-import type { RouteScenario, ScenarioId } from './routeScenario';
+import { getRoadRoute, getRoadRouteWithInsertedStop, lengthKm, pathKm, scenarioDetour, scenarios } from './routeScenario';
+import type { ChargingWindowPlan, RouteScenario, ScenarioId } from './routeScenario';
 
 type MapStyleMode = 'terrain' | 'blueprint';
 
@@ -49,8 +49,15 @@ export function RouteMap({
   onCreateBonusPickup,
   onDeleteBonusPickup,
   bonusPickups,
-  returnDriveMinutes,
+  returnTripMinutes,
   returnPlanFeasible,
+  chargingWindows,
+  missionChargingWindows,
+  missionDwellWindows,
+  missionSegments,
+  lfpRemainingPercent,
+  lfpUsedKwh,
+  plannedStops,
 }: {
   corridor: Corridor;
   mode: SimulationMode;
@@ -61,8 +68,15 @@ export function RouteMap({
   onCreateBonusPickup?: (input: { name: string; coordinates: Coordinates; description?: string }) => Promise<BonusPickup>;
   onDeleteBonusPickup?: (pickupId: string) => Promise<void>;
   bonusPickups: BonusPickup[];
-  returnDriveMinutes?: number;
+  returnTripMinutes?: number;
   returnPlanFeasible?: boolean;
+  chargingWindows?: ChargingWindowPlan[];
+  missionChargingWindows?: ChargingWindowPlan[];
+  missionDwellWindows?: Array<{ startHour: number; endHour: number }>;
+  missionSegments?: Array<{ path: Coordinates[]; startHour: number; endHour: number }>;
+  lfpRemainingPercent?: number;
+  lfpUsedKwh?: number;
+  plannedStops?: Array<{ name: string; coordinates: Coordinates; kind: 'delivery' | 'pickup' }>;
 }) {
   const [selected, setSelected] = useState('depot');
   const [lens, setLens] = useState<TelemetryLens>('xray');
@@ -178,30 +192,33 @@ export function RouteMap({
   const returnPath = optimized ? corridor.optimizedReturnPath : corridor.baselineReturnPath;
   const returnKm = useMemo(() => pathKm(returnPath), [returnPath]);
   const estimatedMorningDriveMinutes = morningDriveMinutes ?? pathKm(outboundPath) / SIMULATION_ASSUMPTIONS.averageRoadSpeedKmh * 60;
-  const estimatedReturnDriveMinutes = returnDriveMinutes ?? returnKm / SIMULATION_ASSUMPTIONS.averageRoadSpeedKmh * 60;
-  const morningEndMinute = FIRST_MINUTE + Math.max(1, estimatedMorningDriveMinutes);
-  const returnEndMinute = RETURN_START + Math.max(1, estimatedReturnDriveMinutes);
+  const estimatedReturnTripMinutes = returnTripMinutes ?? returnKm / SIMULATION_ASSUMPTIONS.averageRoadSpeedKmh * 60;
+  const unifiedMission = optimized && returnTripMinutes !== undefined;
+  const missionEndMinute = FIRST_MINUTE + Math.max(1, estimatedReturnTripMinutes);
+  const morningEndMinute = unifiedMission ? missionEndMinute : FIRST_MINUTE + Math.max(1, estimatedMorningDriveMinutes);
+  const activeReturnStart = unifiedMission ? FIRST_MINUTE : RETURN_START;
+  const returnEndMinute = unifiedMission ? missionEndMinute : RETURN_START + Math.max(1, estimatedReturnTripMinutes);
+  const displayedOutboundPath = unifiedMission ? [depot] : morningDisplayPath;
   const heatwaveDetour = useMemo(
     () => scenario?.id === 'heatwave' ? scenarioDetour(morningDisplayPath, scenario) : undefined,
     [morningDisplayPath, scenario],
   );
   useEffect(() => {
-    if (scenario?.id !== 'pickup' || corridor.pickupStops.length === 0) {
+    if (scenario?.id !== 'pickup') {
       setRoadDetour(undefined);
+      setRoutingError('');
+      return;
+    }
+    const alreadyBooked = corridor.pickupStops.some(point => lengthKm(point.coordinates, scenario.location) < 0.03);
+    if (alreadyBooked) {
+      setRoadDetour({ path: returnPath, segment: returnPath, extraKm: 0, durationMinutes: estimatedReturnTripMinutes });
       setRoutingError('');
       return;
     }
     const controller = new AbortController();
     setRoadDetour(undefined);
     setRoutingError('');
-    // The planned route includes only pickup stops backed by an approved booking.
-    // The active Bonus Pickup remains a map candidate until its booking is approved.
-    const pickupWaypoints = corridor.pickupStops.map(point => point.coordinates);
-    const uniquePickupWaypoints = pickupWaypoints.filter((point, index) =>
-      pickupWaypoints.findIndex(candidate => lengthKm(candidate, point) < 0.03) === index,
-    );
-    const waypoints = [returnPath[0], ...uniquePickupWaypoints, returnPath[returnPath.length - 1]];
-    void getRoadRoute(waypoints, controller.signal)
+    void getRoadRouteWithInsertedStop(depot, plannedStops ?? [], scenario.location, controller.signal)
       .then(route => setRoadDetour({
         path: route.path,
         segment: route.path,
@@ -212,7 +229,7 @@ export function RouteMap({
         if (!controller.signal.aborted) setRoutingError(cause instanceof Error ? cause.message : 'Road route unavailable.');
       });
     return () => controller.abort();
-  }, [corridor.pickupStops, returnKm, returnPath, scenario]);
+  }, [corridor.pickupStops, depot, estimatedReturnTripMinutes, plannedStops, returnKm, returnPath, scenario]);
   const detour = scenario?.id === 'pickup' ? roadDetour : heatwaveDetour;
   const activePickupApproved = scenario?.id === 'pickup'
     && corridor.pickupStops.some(point => lengthKm(point.coordinates, scenario.location) < 0.03);
@@ -235,21 +252,34 @@ export function RouteMap({
 
   const scenarioDelay = scenario
     ? scenario.id === 'pickup' && !activePickupApproved ? 0 : scenarios[scenario.id].delayMinutes + (scenario.id === 'pickup' && roadDetour
-      ? Math.max(0, Math.round(roadDetour.durationMinutes - estimatedReturnDriveMinutes))
+      ? Math.max(0, Math.round(roadDetour.durationMinutes - estimatedReturnTripMinutes))
       : 0)
     : 0;
   const extraDiesel = (scenarioDelay / 60) * (optimized ? ENERGY_MODEL.optimizedDieselLph : ENERGY_MODEL.baselineDieselLph);
 
-  const legs = useMemo<TravelLeg[]>(() => [
-    { start: FIRST_MINUTE, end: morningEndMinute + (scenario?.id === 'heatwave' ? scenarioDelay : 0), path: morningDisplayPath, label: 'Morning loop' },
-    { start: RETURN_START, end: returnEndMinute + (scenario?.id === 'pickup' ? scenarioDelay : 0), path: scenario?.id === 'pickup' ? detour?.path ?? returnPath : returnPath, label: optimized ? 'Green return' : 'Empty return' },
-  ], [morningEndMinute, scenario, scenarioDelay, morningDisplayPath, optimized, returnEndMinute, returnPath, detour]);
+  const legs = useMemo<TravelLeg[]>(() => unifiedMission
+    ? missionSegments?.length
+      ? missionSegments.map((segment, index) => ({
+        start: segment.startHour * 60,
+        end: segment.endHour * 60 + (index === missionSegments.length - 1 ? scenarioDelay : 0),
+        path: segment.path,
+        label: 'Delivery + pickup mission',
+      }))
+      : [{ start: FIRST_MINUTE, end: missionEndMinute + scenarioDelay, path: returnPath, label: 'Delivery + pickup mission' }]
+    : [
+      { start: FIRST_MINUTE, end: morningEndMinute + (scenario?.id === 'heatwave' ? scenarioDelay : 0), path: morningDisplayPath, label: 'Morning loop' },
+      { start: RETURN_START, end: returnEndMinute + (scenario?.id === 'pickup' ? scenarioDelay : 0), path: scenario?.id === 'pickup' ? detour?.path ?? returnPath : returnPath, label: optimized ? 'Green return' : 'Empty return' },
+    ], [unifiedMission, missionSegments, missionEndMinute, scenarioDelay, returnPath, morningEndMinute, scenario, morningDisplayPath, optimized, returnEndMinute, detour]);
+  const timelineChargingWindows = useMemo(
+    () => [...(chargingWindows ?? []), ...(missionChargingWindows ?? [])],
+    [chargingWindows, missionChargingWindows],
+  );
 
   const bounds = useMemo(() => latLngBounds([
     ...morningDisplayPath, ...corridor.baselineReturnPath, ...returnPath, ...corridor.geofences.flatMap(zone => zone.polygon),
   ].map(leafletPoint)), [corridor, morningDisplayPath, returnPath]);
 
-  const telemetry = getTelemetry(corridor, mode, minute, legs);
+  const telemetry = getTelemetry(corridor, mode, minute, legs, timelineChargingWindows, missionDwellWindows);
   const isParked = lengthKm(depot, telemetry.location) < 0.12;
   const truckMarkerIcon = useMemo(
     () => buildTruckIcon(telemetry.power, isParked, selected === 'truck'),
@@ -423,9 +453,9 @@ export function RouteMap({
 
   useRoutePlayback(playRoute, playbackMs, reduced, clock, setMinute, setPlaying, {
     morningEnd: morningEndMinute + (scenario?.id === 'heatwave' ? scenarioDelay : 0),
-    returnStart: RETURN_START,
+    returnStart: activeReturnStart,
     returnEnd: returnEndMinute + (scenario?.id === 'pickup' ? scenarioDelay : 0),
-  });
+  }, unifiedMission ? missionDwellWindows : undefined, timelineChargingWindows);
 
   useEffect(() => {
     setAllowCarto(true);
@@ -625,14 +655,16 @@ export function RouteMap({
               <RouteLayers
                 corridor={corridor}
                 optimized={optimized}
-                outboundPath={morningDisplayPath}
+                outboundPath={displayedOutboundPath}
                 returnPath={scenario?.id === 'pickup' ? detour?.path ?? returnPath : returnPath}
                 traveledPath={telemetry.traveled}
                 stops={stops}
+                plannedStops={plannedStops}
                 selected={selected}
                 morningProgress={morningProgress}
                 engagedZoneId={telemetry.zone?.id}
                 legDistancesKm={legDistancesKm}
+                showLegMarkers={!unifiedMission}
                 shoreActive={telemetry.power === 'Shore'}
                 theme={theme}
                 onPoint={pickPoint}
@@ -700,12 +732,12 @@ export function RouteMap({
             {/* Floating Bottom-Left Horizontal Photo-Tile Stop Strip (Drag X to reorder!) */}
             <motion.div
               className="vfx-stop-strip"
-              aria-label="Draggable stop photo strip"
+              aria-label={unifiedMission ? 'Delivery stops in the optimized mission' : 'Draggable morning delivery stop strip'}
               initial={reduced ? false : { opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: reduced ? 0 : 0.24, ease: uiEase, delay: reduced ? 0 : 0.07 }}
             >
-              <Reorder.Group axis="x" values={sequence} onReorder={setSequence} className="vfx-strip-list">
+              <Reorder.Group axis="x" values={sequence} onReorder={unifiedMission ? () => undefined : setSequence} className="vfx-strip-list">
                 {stops.map((point, index) => {
                   const slotCenter = (index + 0.5) / stops.length;
                   const done = minute >= morningEndMinute || morningProgress >= slotCenter + 0.14;
@@ -716,9 +748,10 @@ export function RouteMap({
                       key={point.id}
                       value={point.id}
                       className={`vfx-stop-tile${done ? ' is-done' : ''}${active ? ' is-active' : ''}${isSel ? ' is-selected' : ''}`}
-                      tabIndex={0}
-                      aria-label={`${index + 1}. ${point.name}. Drag left or right to reorder`}
-                      onKeyDown={event => onTileKey(event, index)}
+                      tabIndex={unifiedMission ? -1 : 0}
+                      dragListener={!unifiedMission}
+                      aria-label={unifiedMission ? `${index + 1}. ${point.name}` : `${index + 1}. ${point.name}. Drag left or right to reorder`}
+                      onKeyDown={event => { if (!unifiedMission) onTileKey(event, index); }}
                       transition={reduced ? { duration: 0 } : uiSpring}
                       whileDrag={reduced ? undefined : { scale: 1.08, zIndex: 20 }}
                     >
@@ -737,9 +770,11 @@ export function RouteMap({
               <div className="vfx-strip-meta kvt-metric">
                 <AnimatedCounter value={reordered ? sketchKm : morningKm} decimals={1} suffix=" km" />
                 <span className="vfx-strip-sub" title="Road distance for the approved return route">
-                  Return {returnKm.toFixed(1)} km · {optimized ? corridor.pickupStops.length : 0} approved pickups
+                  {unifiedMission
+                    ? `Continuous route ${returnKm.toFixed(1)} km · delivery + pickup sequence`
+                    : `Return ${returnKm.toFixed(1)} km · ${optimized ? corridor.pickupStops.length : 0} approved pickups`}
                 </span>
-                {returnPlanFeasible === false && <span className="pill red kvt-metric">Route exceeds simulation limits</span>}
+                {returnPlanFeasible === false && <span className="pill red kvt-metric">Review time, cargo or charging plan</span>}
                 {reordered ? (
                   <button type="button" className="reset-link" onClick={() => setSequence(corridor.morningStops.map(stop => stop.id))}>
                     {sequenceDelta > 0 ? `+${sequenceDelta}m` : `${sequenceDelta}m`} · Reset
@@ -757,8 +792,15 @@ export function RouteMap({
                   minute={minute}
                   morningStart={FIRST_MINUTE}
                   morningEnd={morningEndMinute + (scenario?.id === 'heatwave' ? scenarioDelay : 0)}
-                  returnStart={RETURN_START}
+                  returnStart={activeReturnStart}
                   returnEnd={returnEndMinute + (scenario?.id === 'pickup' ? scenarioDelay : 0)}
+                  lfpPlan={lfpRemainingPercent === undefined || lfpUsedKwh === undefined ? undefined : {
+                    remainingPercent: lfpRemainingPercent,
+                    usedKwh: lfpUsedKwh,
+                    chargingWindows: chargingWindows ?? [],
+                    missionChargingWindows: missionChargingWindows ?? [],
+                    missionDwellWindows: missionDwellWindows ?? [],
+                  }}
                   power={telemetry.power}
                   quiet={telemetry.quiet}
                   inZone={!!telemetry.zone}

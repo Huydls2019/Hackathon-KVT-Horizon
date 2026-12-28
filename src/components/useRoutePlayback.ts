@@ -12,6 +12,8 @@ export function useRoutePlayback(
   setMinute: (minute: number) => void,
   setPlaying: (playing: boolean) => void,
   phases: { morningEnd: number; returnStart: number; returnEnd: number },
+  depotDwellWindows: Array<{ startHour: number; endHour: number }> = [],
+  chargingWindows: Array<{ startHour: number; endHour: number }> = [],
 ) {
   useEffect(() => {
     if (!playRoute || clock.current >= LAST_MINUTE) return;
@@ -23,11 +25,28 @@ export function useRoutePlayback(
       LAST_MINUTE,
     ];
     // A simulation minute consumes more playback time while driving than while parked.
-    const segments = boundaries.slice(0, -1).map((start, index) => ({
+    const baseSegments = boundaries.slice(0, -1).map((start, index) => ({
       start,
       end: boundaries[index + 1],
       weight: index === 0 || index === 2 ? 3 : 0.35,
-    }));
+    })).filter(segment => segment.end > segment.start);
+    const dwellMinutes = depotDwellWindows.map(window => ({ start: window.startHour * 60, end: window.endHour * 60 }));
+    const chargeMinutes = chargingWindows.map(window => ({ start: window.startHour * 60, end: window.endHour * 60 }));
+    const segments = baseSegments.flatMap(segment => {
+      const cuts = [segment.start, segment.end];
+      for (const window of [...dwellMinutes, ...chargeMinutes]) {
+        if (window.start > segment.start && window.start < segment.end) cuts.push(window.start);
+        if (window.end > segment.start && window.end < segment.end) cuts.push(window.end);
+      }
+      cuts.sort((a, b) => a - b);
+      return cuts.slice(0, -1).map((start, index) => {
+        const end = cuts[index + 1];
+        const midpoint = (start + end) / 2;
+        const atDepot = dwellMinutes.some(dwell => midpoint >= dwell.start && midpoint < dwell.end);
+        const charging = chargeMinutes.some(window => midpoint >= window.start && midpoint < window.end);
+        return { start, end, weight: charging ? 3 : atDepot ? 0.35 : segment.weight };
+      });
+    });
     const totalWeightedMinutes = segments.reduce((sum, segment) => sum + (segment.end - segment.start) * segment.weight, 0);
     const toWeighted = (minute: number) => segments.reduce((sum, segment) =>
       sum + Math.max(0, Math.min(minute, segment.end) - segment.start) * segment.weight, 0);
@@ -58,5 +77,5 @@ export function useRoutePlayback(
     }
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
-  }, [playRoute, playbackMs, reduced, clock, setMinute, setPlaying, phases.morningEnd, phases.returnStart, phases.returnEnd]);
+  }, [playRoute, playbackMs, reduced, clock, setMinute, setPlaying, phases.morningEnd, phases.returnStart, phases.returnEnd, depotDwellWindows, chargingWindows]);
 }
