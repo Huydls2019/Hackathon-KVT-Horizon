@@ -56,7 +56,7 @@ function tariffProjection(start: number, { economics }: Corridor) {
   return { low: total(low), high: total(high), missingTariff: prices.includes(undefined) };
 }
 
-function PowerSourceVisual({ signal }: { signal: GridSignal }) {
+function PowerSourceVisual({ signal, animated }: { signal: GridSignal; animated: boolean }) {
   const base = import.meta.env.BASE_URL;
   const src =
     signal === 'solar'
@@ -78,7 +78,8 @@ function PowerSourceVisual({ signal }: { signal: GridSignal }) {
         : 'Standard grid mix';
   return (
     <div className={`ce-rig ce-rig-media tone-${signal}`}>
-      <img src={src} alt={alt} className="ce-3d-img" />
+      <img src={src} alt={alt} className={animated ? 'ce-3d-img is-living' : 'ce-3d-img'} />
+      {animated && <span className={`ce-3d-sheen tone-${signal}`} aria-hidden="true" />}
       <span className={`ce-source-tag kvt-metric tone-${signal}`}>{badgeText}</span>
     </div>
   );
@@ -362,7 +363,7 @@ export function ChargingScheduler({ corridor, mode, isActiveTab }: { corridor: C
               exit={{ opacity: 0 }}
               transition={reduced ? { duration: 0 } : { duration: 0.2, ease: uiEase }}
             >
-              <PowerSourceVisual signal={signal} />
+              <PowerSourceVisual signal={signal} animated={Boolean(isActiveTab && !reduced)} />
             </motion.div>
           </AnimatePresence>
           <div className="ce-foot">

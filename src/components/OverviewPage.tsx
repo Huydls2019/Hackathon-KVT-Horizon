@@ -1,6 +1,6 @@
 import { formatWindow } from './chargeWindow';
 import { Fragment, useEffect, useRef, useState } from 'react';
-import type { KeyboardEvent } from 'react';
+import type { KeyboardEvent, PointerEvent } from 'react';
 import { AnimatePresence, motion, useInView, useReducedMotion, useScroll } from 'framer-motion';
 import { ArrowRight, ArrowUpRight, Box, Image as ImageIcon, MapPin, PackageCheck, Pause, Play, Sun, Truck } from 'lucide-react';
 import { CORRIDORS, SURPLUS_WINDOW } from '../mocks/corridorData';
@@ -12,6 +12,7 @@ import { OverviewScrollBackdrop } from './OverviewScrollBackdrop';
 import { OperatingConstraints } from './OperatingConstraints';
 import { DailyOperations } from './DailyOperations';
 import { CorridorFootprint } from './CorridorFootprint';
+import { TeamSection } from './TeamSection';
 import { ColdChainScene, type ColdChainSceneKind } from './scenes/ColdChainScene';
 import { uiEase } from './motionStyle';
 
@@ -94,6 +95,7 @@ function DailyCycleShowcase({
   const [live3d, setLive3d] = useState(false);
   const tabsRef = useRef<HTMLDivElement>(null);
   const figureRef = useRef<HTMLElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
 
   const visible = useInView(figureRef, { amount: 0.25 });
   const reduced = useReducedMotion();
@@ -106,9 +108,24 @@ function DailyCycleShowcase({
     if (!rotating) return;
     const timer = window.setInterval(() => {
       if (!document.hidden) setSelected(index => (index + 1) % steps.length);
-    }, 3800);
+    }, 4400);
     return () => window.clearInterval(timer);
   }, [rotating, steps.length]);
+
+  function onStagePointerMove(event: PointerEvent<HTMLDivElement>) {
+    if (reduced || live3d || event.pointerType !== 'mouse' || !stageRef.current) return;
+    const rect = stageRef.current.getBoundingClientRect();
+    const nx = (event.clientX - rect.left) / Math.max(rect.width, 1) - 0.5;
+    const ny = (event.clientY - rect.top) / Math.max(rect.height, 1) - 0.5;
+    stageRef.current.style.setProperty('--px', `${(nx * -12).toFixed(2)}px`);
+    stageRef.current.style.setProperty('--py', `${(ny * -8).toFixed(2)}px`);
+  }
+
+  function resetStageParallax() {
+    if (!stageRef.current) return;
+    stageRef.current.style.setProperty('--px', '0px');
+    stageRef.current.style.setProperty('--py', '0px');
+  }
 
   function onTabsKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const next = ({
@@ -167,8 +184,11 @@ function DailyCycleShowcase({
       </figcaption>
 
       <div
+        ref={stageRef}
         className="cycle-stage"
         data-paused={fxActive ? 'false' : 'true'}
+        onPointerMove={onStagePointerMove}
+        onPointerLeave={resetStageParallax}
       >
         {live3d ? (
           <div className="cycle-three-wrap">
@@ -186,21 +206,27 @@ function DailyCycleShowcase({
             <motion.div
               key={`${corridor}-${activeStep.index}`}
               className="cycle-media-wrap"
-              initial={reduced ? false : { opacity: 0, scale: 0.99 }}
+              initial={reduced ? false : { opacity: 0, scale: 1.015 }}
               animate={{ opacity: 1, scale: 1 }}
-              exit={reduced ? { opacity: 0 } : { opacity: 0, transition: { duration: 0.14, ease: uiEase } }}
-              transition={{ duration: reduced ? 0 : 0.2, ease: uiEase }}
+              exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.99, transition: { duration: 0.16, ease: uiEase } }}
+              transition={{ duration: reduced ? 0 : 0.26, ease: uiEase }}
             >
-              <img
-                src={activeStep.image}
-                alt={activeStep.alt}
-                className={fxActive ? 'cycle-img is-animated' : 'cycle-img'}
-              />
+              <div className="cycle-parallax-layer">
+                <img
+                  src={activeStep.image}
+                  alt={activeStep.alt}
+                  className={fxActive ? 'cycle-img is-animated' : 'cycle-img'}
+                />
+              </div>
               <span className={`cycle-fx-sweep fx-${activeStep.fxKind}`} aria-hidden="true" />
+              <span className="cycle-live-vignette" aria-hidden="true" />
             </motion.div>
           </AnimatePresence>
         )}
-        <span className="cycle-badge kvt-metric">{activeStep.badge}</span>
+        <span className="cycle-badge kvt-metric">
+          <i className={fxActive ? 'cycle-live-dot is-live' : 'cycle-live-dot'} aria-hidden="true" />
+          {activeStep.badge}
+        </span>
       </div>
 
       <div className="cycle-caption-bar" aria-live={hovered === undefined ? 'polite' : 'off'}>
@@ -218,6 +244,7 @@ function DailyCycleShowcase({
       <div
         ref={tabsRef}
         className="cycle-tabs"
+        data-rotating={rotating ? 'true' : 'false'}
         role="tablist"
         aria-label="Three daily steps"
         onKeyDown={onTabsKeyDown}
@@ -301,5 +328,7 @@ export function OverviewPage({ corridor, onCorridor, onLaunch }: Props) {
     <motion.div {...reveal}>
       <OperatingConstraints corridor={selected} />
     </motion.div>
+
+    <TeamSection />
   </div>;
 }

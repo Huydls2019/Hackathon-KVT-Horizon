@@ -430,7 +430,7 @@ export function OperatingConstraints({ corridor }: { corridor: Corridor }) {
   );
 
   return (
-    <section className="overview-section constraints-ambient-host" aria-labelledby="architecture-title">
+    <section id="overview-rules" className="overview-section constraints-ambient-host" aria-labelledby="architecture-title">
       <LogisticsAmbientLayer variant="cargo" />
       <h2 id="architecture-title">Cooling, cargo and emissions</h2>
 

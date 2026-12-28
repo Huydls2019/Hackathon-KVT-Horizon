@@ -726,6 +726,8 @@
 .cycle-toggle { width: 28px; height: 28px; border-radius: 5px; flex-shrink: 0; }
 
 .cycle-stage {
+  --px: 0px;
+  --py: 0px;
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 9;
@@ -748,6 +750,15 @@
   height: 100%;
   overflow: hidden;
 }
+.cycle-parallax-layer {
+  position: absolute;
+  inset: -4%;
+  width: 108%;
+  height: 108%;
+  transform: translate3d(var(--px, 0px), var(--py, 0px), 0);
+  transition: transform 280ms cubic-bezier(0.23, 1, 0.32, 1);
+  will-change: transform;
+}
 .cycle-img {
   display: block;
   width: 100%;
@@ -758,46 +769,56 @@
 }
 .cycle-img.is-animated {
   will-change: transform;
-  animation: cycle-ken-burns 9s ease-in-out infinite alternate;
+  animation: cycle-ken-burns 8.5s ease-in-out infinite alternate;
 }
 .cycle-fx-sweep {
   position: absolute;
-  inset: -12% 0;
-  width: 44%;
+  inset: -14% 0;
+  width: 48%;
   pointer-events: none;
   opacity: 0;
-  transform: translate3d(-130%, 0, 0) skewX(-18deg);
+  transform: translate3d(-135%, 0, 0) skewX(-18deg);
   will-change: transform, opacity;
-  animation: cycle-light-sweep 4.6s var(--ease-in-out) infinite;
+  animation: cycle-light-sweep 4.2s var(--ease-in-out) infinite;
 }
 .cycle-fx-sweep.fx-dawn {
-  background: linear-gradient(90deg, transparent, rgb(133 203 185 / 0.22), transparent);
+  background: linear-gradient(90deg, transparent, rgb(133 203 185 / 0.28), transparent);
 }
 .cycle-fx-sweep.fx-charge {
-  background: linear-gradient(90deg, transparent, rgb(255 210 138 / 0.24), rgb(95 240 192 / 0.16), transparent);
+  background: linear-gradient(90deg, transparent, rgb(255 210 138 / 0.3), rgb(95 240 192 / 0.2), transparent);
 }
 .cycle-fx-sweep.fx-collect {
-  background: linear-gradient(90deg, transparent, rgb(255 205 112 / 0.22), transparent);
+  background: linear-gradient(90deg, transparent, rgb(255 205 112 / 0.28), transparent);
 }
-.cycle-stage[data-paused="true"] :is(.cycle-img, .cycle-fx-sweep) {
+.cycle-live-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, transparent 58%, rgb(7 12 10 / 0.34) 100%);
+}
+.cycle-stage[data-paused="true"] :is(.cycle-img, .cycle-fx-sweep, .cycle-live-dot) {
   animation-play-state: paused;
 }
 @keyframes cycle-ken-burns {
-  from { transform: scale(1) translate3d(0, 0, 0); }
-  to { transform: scale(1.06) translate3d(-1.2%, -0.6%, 0); }
+  0% { transform: scale(1.02) translate3d(0%, 0%, 0); }
+  50% { transform: scale(1.06) translate3d(-1.1%, -0.5%, 0); }
+  100% { transform: scale(1.09) translate3d(-1.8%, -1%, 0); }
 }
 @keyframes cycle-light-sweep {
-  0% { transform: translate3d(-130%, 0, 0) skewX(-18deg); opacity: 0; }
-  18% { opacity: 0.9; }
+  0% { transform: translate3d(-135%, 0, 0) skewX(-18deg); opacity: 0; }
+  18% { opacity: 0.95; }
   52% { opacity: 0.85; }
-  72% { transform: translate3d(260%, 0, 0) skewX(-18deg); opacity: 0; }
-  100% { transform: translate3d(260%, 0, 0) skewX(-18deg); opacity: 0; }
+  74% { transform: translate3d(265%, 0, 0) skewX(-18deg); opacity: 0; }
+  100% { transform: translate3d(265%, 0, 0) skewX(-18deg); opacity: 0; }
 }
 .cycle-badge {
   position: absolute;
   left: 12px;
   bottom: 10px;
   z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   padding: 4px 10px;
   border-radius: 5px;
   border: 1px solid rgb(133 203 185 / 0.45);
@@ -806,6 +827,21 @@
   font-size: 11.5px;
   font-weight: 700;
   pointer-events: none;
+}
+.cycle-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #85cbb9;
+  opacity: 0.55;
+}
+.cycle-live-dot.is-live {
+  opacity: 1;
+  animation: cycle-dot-pulse 1.9s ease-in-out infinite;
+}
+@keyframes cycle-dot-pulse {
+  0%, 100% { transform: scale(0.88); opacity: 0.65; }
+  50% { transform: scale(1.28); opacity: 1; }
 }
 
 .cycle-caption-bar {
@@ -879,6 +915,34 @@
   color: var(--ink);
 }
 .cycle-tab.is-current .cycle-tab-bar { transform: scaleX(1); }
+.cycle-tabs[data-rotating="true"] .cycle-tab.is-current .cycle-tab-bar {
+  animation: cycle-tab-fill 4.4s linear both;
+}
+@keyframes cycle-tab-fill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+/* Living drift & sheen for Daily Operations 3D renders */
+.flow-img.is-living {
+  will-change: transform;
+  animation: photo-living-drift 9s ease-in-out infinite alternate;
+}
+.photo-live-sheen {
+  position: absolute;
+  inset: -16% 0;
+  width: 46%;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate3d(-135%, 0, 0) skewX(-18deg);
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.16), rgb(133 203 185 / 0.2), transparent);
+  will-change: transform, opacity;
+  animation: cycle-light-sweep 5.2s var(--ease-in-out) infinite;
+}
+@keyframes photo-living-drift {
+  0% { transform: scale(1.01) translate3d(0%, 0%, 0); }
+  100% { transform: scale(1.075) translate3d(-1.6%, -0.8%, 0); }
+}
 .cycle-tab-top {
   display: inline-flex;
   align-items: center;
@@ -902,6 +966,7 @@
   .cycle-tab-top { font-size: 12px; gap: 4px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .cycle-tab-bar { transition: none; }
-  .cycle-img.is-animated, .cycle-fx-sweep { animation: none; }
+  .cycle-tab-bar { transition: none; animation: none !important; }
+  .cycle-parallax-layer { transition: none; transform: none; }
+  .cycle-img.is-animated, .cycle-fx-sweep, .cycle-live-dot, .flow-img.is-living, .photo-live-sheen { animation: none; }
 }

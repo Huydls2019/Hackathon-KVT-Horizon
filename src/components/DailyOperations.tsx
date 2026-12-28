@@ -5,7 +5,9 @@ import { createPortal } from 'react-dom';
 import {
     AnimatePresence,
     LayoutGroup,
-    motion, useReducedMotion
+    motion,
+    useInView,
+    useReducedMotion
 } from 'framer-motion';
 import {
     ArrowRight,
@@ -72,6 +74,7 @@ export function DailyOperations({ corridor }: { corridor: Corridor }) {
   const [instantMotion, setInstantMotion] = useState(false);
 
   const flowRef = useRef<HTMLElement>(null);
+  const inView = useInView(flowRef, { amount: 0.2 });
   const reduced = useReducedMotion();
   const skipMotion = Boolean(reduced || instantMotion);
 
@@ -229,7 +232,7 @@ export function DailyOperations({ corridor }: { corridor: Corridor }) {
   }, [gallery.length, zoomed]);
 
   return (
-    <section ref={flowRef} className="overview-section" aria-labelledby="flow-title">
+    <section id="overview-flow" ref={flowRef} className="overview-section" aria-labelledby="flow-title">
       <div className="overview-section-heading">
         <h2 id="flow-title">Daily operations</h2>
         <button
@@ -333,7 +336,12 @@ export function DailyOperations({ corridor }: { corridor: Corridor }) {
                     }}
                     aria-label={`Zoom ${story.title} 3D visual`}
                   >
-                    <img src={inlinePhoto.url} alt={inlinePhoto.alt} />
+                    <img
+                      src={inlinePhoto.url}
+                      alt={inlinePhoto.alt}
+                      className={inView && !reduced ? 'flow-img is-living' : 'flow-img'}
+                    />
+                    {inView && !reduced && <span className="photo-live-sheen" aria-hidden="true" />}
                     <span className="flow-zoom-badge">
                       <Expand size={13} aria-hidden="true" />
                       <span>3D · 50%</span>
@@ -461,7 +469,13 @@ export function DailyOperations({ corridor }: { corridor: Corridor }) {
                           }
                           transition={{ duration: skipMotion ? 0 : 0.24, ease: uiEase }}
                         >
-                          <img src={activeFrame.photo.url} alt={activeFrame.photo.alt} draggable={false} />
+                          <img
+                            src={activeFrame.photo.url}
+                            alt={activeFrame.photo.alt}
+                            draggable={false}
+                            className={!reduced ? 'flow-img is-living' : 'flow-img'}
+                          />
+                          {!reduced && <span className="photo-live-sheen" aria-hidden="true" />}
                         </motion.figure>
                       </AnimatePresence>
                     )}

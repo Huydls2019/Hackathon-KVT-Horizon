@@ -12,6 +12,7 @@ import { BootSequence } from './components/BootSequence';
 import { playUiTick } from './components/uiSound';
 import { uiEase, uiSpring } from './components/motionStyle';
 import { Toast } from './components/MotionPrimitives';
+import { SiteFooter } from './components/SiteFooter';
 import { CommandPalette, ShortcutSheet, commandIcons, type CommandItem } from './components/CommandPalette';
 import { copyShiftBrief } from './components/shiftBrief';
 import { getCorridorData, getDriverCheckIns, getImpactMetrics, getOrders, hasConfirmedWashTicket, resetDemoData } from './services/api';
@@ -383,6 +384,25 @@ export function App() {
     { id: 'op-keys', group: 'Operations', label: 'Keyboard Shortcuts', shortcut: '?', icon: commandIcons.Keyboard, keywords: 'hotkeys help', run: () => setShortcutsOpen(true) },
   ];
 
+  function navigateOverview(sectionId?: string) {
+    if (view !== 'overview') {
+      playUiTick(soundEnabled, 'switch');
+      pauseDemo();
+      setView('overview');
+      const url = new URL(window.location.href);
+      url.searchParams.delete('view');
+      window.history.replaceState(window.history.state, '', url);
+    }
+    if (!sectionId) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    const delay = view !== 'overview' ? 260 : 0;
+    window.setTimeout(() => {
+      document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, delay);
+  }
+
   return <MotionConfig reducedMotion="user" transition={uiSpring}>
     <BootSequence corridor={corridorId} />
     {theme === 'light' && <div className="ambient-canvas" aria-hidden="true">
@@ -459,8 +479,16 @@ export function App() {
       )}
       </motion.div>}
       </AnimatePresence>
-      <footer className="app-footer"><span>KVT · Team 8</span><span>Global Net-Zero AI Co-Lab & Hackathon 2026</span></footer>
     </main>
+    <SiteFooter
+      theme={theme}
+      onThemeChange={next => { playUiTick(soundEnabled, 'switch'); setTheme(next); }}
+      corridor={corridorId}
+      onCorridor={changeCorridor}
+      onNavigateOverview={navigateOverview}
+      onLaunchTab={tab => launch(corridorId, tab)}
+      onExportBrief={triggerShiftBrief}
+    />
     <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} commands={commands} />
     <ShortcutSheet open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
     <Toast message={status || undefined} onDismiss={() => setStatus('')} duration={2500} />

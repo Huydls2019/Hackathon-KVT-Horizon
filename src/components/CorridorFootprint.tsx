@@ -74,7 +74,7 @@ export function CorridorFootprint({ corridor, onCorridor }: FootprintProps) {
   }
 
   return (
-    <section ref={sectionRef} className="overview-section" aria-labelledby="problem-title">
+    <section id="overview-footprint" ref={sectionRef} className="overview-section" aria-labelledby="problem-title">
       <div className="overview-section-heading">
         <div className="footprint-heading-group">
           <h2 id="problem-title">Cold freight footprint</h2>
