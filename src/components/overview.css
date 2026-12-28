@@ -506,6 +506,7 @@
 .rule-pallet-stepper strong { min-width: 28px; text-align: center; font-size: 13px; color: var(--pine); }
 
 .rule-wtw-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.rule-wtw-note { margin: 6px 0 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
 .wtw-mini-meter { flex: 1 1 160px; max-width: 260px; height: 8px; background: var(--wash); overflow: hidden; }
 .wtw-bar-fill { display: block; height: 100%; }
 .wtw-bar-fill.clean { background: var(--sage); }
@@ -550,7 +551,7 @@
 
 .rule-control-row.charge-options {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
   max-width: 30rem;
 }

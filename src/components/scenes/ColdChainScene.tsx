@@ -293,8 +293,9 @@ export function ColdChainScene({
         [-0.55, 1.05],
         [1.55, 1.05],
       ];
-      vanOffsets.forEach(([vx, vz]) => {
-        const van = buildDeliveryVan(0xbb644f);
+      const fleetColors = [0xc8553d, 0xb94a36, 0xc96240, 0xa84534];
+      vanOffsets.forEach(([vx, vz], idx) => {
+        const van = buildDeliveryVan(fleetColors[idx % fleetColors.length]);
         van.root.position.set(vx, 0, vz);
         vans.push(van);
         stageGroup.add(van.root);

@@ -39,7 +39,7 @@ const sampleLoads = {
 export function OperatingConstraints({ corridor }: { corridor: Corridor }) {
   const reduced = useReducedMotion();
   const [activeRule, setActiveRule] = useState(0);
-  const [chargeMode, setChargeMode] = useState<'surplus' | 'peak' | 'overnight'>('surplus');
+  const [chargeMode, setChargeMode] = useState<'surplus' | 'peak'>('surplus');
   const [selectedCargoId, setSelectedCargoId] = useState('ORD-02');
   const [palletCount, setPalletCount] = useState(2);
   const [consolidatedMode, setConsolidatedMode] = useState<'consolidated' | 'fragmented'>('consolidated');
@@ -386,28 +386,27 @@ export function OperatingConstraints({ corridor }: { corridor: Corridor }) {
       value: middayMid,
       unit: 'g CO₂/kWh',
       windowLabel: solarWindow,
-      status: 'Renewable surplus',
+      status: 'Solar & wind · Charge now',
       chargeTone: 'clean' as const,
     },
     peak: {
       value: peakMid,
       unit: 'g CO₂/kWh',
       windowLabel: peakWindow,
-      status: 'Peak deferred',
+      status: 'High-carbon grid · Avoid',
       chargeTone: 'blocked' as const,
-    },
-    overnight: {
-      value: 0.1,
-      unit: '% LFP drift',
-      windowLabel: '04:00',
-      status: 'LFP hold',
-      chargeTone: 'ochre' as const,
     },
   }[chargeMode];
 
+  const wtwValue =
+    consolidatedMode === 'consolidated' ? WTW_G_PER_TKM.consolidatedRigid : WTW_G_PER_TKM.fragmentedVan;
+  const wtwReduction = Math.round(
+    (1 - WTW_G_PER_TKM.consolidatedRigid / WTW_G_PER_TKM.fragmentedVan) * 100,
+  );
+
   const rulesMeta = [
     {
-      title: 'Surplus window',
+      title: 'Clean charging',
       metric: solarWindow,
       icon: Sun,
     },
@@ -418,16 +417,10 @@ export function OperatingConstraints({ corridor }: { corridor: Corridor }) {
     },
     {
       title: 'Freight emissions',
-      metric: `${WTW_G_PER_TKM.fragmentedVan} → ${WTW_G_PER_TKM.consolidatedRigid} g/tkm`,
+      metric: `−${wtwReduction}% CO₂ / ton·km`,
       icon: Truck,
     },
   ] as const;
-
-  const wtwValue =
-    consolidatedMode === 'consolidated' ? WTW_G_PER_TKM.consolidatedRigid : WTW_G_PER_TKM.fragmentedVan;
-  const wtwReduction = Math.round(
-    (1 - WTW_G_PER_TKM.consolidatedRigid / WTW_G_PER_TKM.fragmentedVan) * 100,
-  );
 
   return (
     <section id="overview-rules" className="overview-section constraints-ambient-host" aria-labelledby="architecture-title">
@@ -504,7 +497,7 @@ export function OperatingConstraints({ corridor }: { corridor: Corridor }) {
                       <span className={chargeMetrics.chargeTone}>{chargeMetrics.status}</span>
                     </div>
                     <div>
-                      <strong>{chargeMode === 'overnight' ? '<' : ''}{chargeMetrics.value}</strong>
+                      <strong>{chargeMetrics.value}</strong>
                       <span>{chargeMetrics.unit}</span>
                     </div>
                   </div>
@@ -519,7 +512,7 @@ export function OperatingConstraints({ corridor }: { corridor: Corridor }) {
                       aria-pressed={chargeMode === 'surplus'}
                       onClick={() => setChargeMode('surplus')}
                     >
-                      <span>Solar</span><strong>{solarWindow}</strong>
+                      <span>Clean midday</span><strong>{solarWindow}</strong>
                     </button>
                     <button
                       type="button"
@@ -527,15 +520,7 @@ export function OperatingConstraints({ corridor }: { corridor: Corridor }) {
                       aria-pressed={chargeMode === 'peak'}
                       onClick={() => setChargeMode('peak')}
                     >
-                      <span>Peak</span><strong>{peakWindow}</strong>
-                    </button>
-                    <button
-                      type="button"
-                      className={chargeMode === 'overnight' ? 'rule-chip active' : 'rule-chip'}
-                      aria-pressed={chargeMode === 'overnight'}
-                      onClick={() => setChargeMode('overnight')}
-                    >
-                      <span>LFP hold</span><strong>04:00</strong>
+                      <span>Evening peak</span><strong>{peakWindow}</strong>
                     </button>
                   </div>
                 </div>
@@ -831,15 +816,15 @@ export function OperatingConstraints({ corridor }: { corridor: Corridor }) {
                       <Truck size={14} />
                       <span>
                         {consolidatedMode === 'consolidated'
-                          ? `1 e-TRU rig · −${wtwReduction}%`
-                          : '4 diesel vans'}
+                          ? `1 shared e-TRU truck · −${wtwReduction}% CO₂`
+                          : '4 separate diesel vans'}
                       </span>
                     </span>
                     <div className="rule-big-counter">
                       <strong className="kvt-metric">
                         <AnimatedCounter value={wtwValue} />
                       </strong>
-                      <span>g/tkm</span>
+                      <span>g CO₂ / ton·km</span>
                     </div>
                   </div>
                   <span className="three-orbit-hint" aria-hidden="true"><Rotate3d size={13} /></span>
@@ -853,14 +838,14 @@ export function OperatingConstraints({ corridor }: { corridor: Corridor }) {
                         className={consolidatedMode === 'consolidated' ? 'rule-chip active' : 'rule-chip'}
                         onClick={() => setConsolidatedMode('consolidated')}
                       >
-                        1 e-TRU Rig · 191 g/tkm
+                        1 Shared Truck · 191 g
                       </button>
                       <button
                         type="button"
                         className={consolidatedMode === 'fragmented' ? 'rule-chip active blocked' : 'rule-chip'}
                         onClick={() => setConsolidatedMode('fragmented')}
                       >
-                        4 Vans · 842 g/tkm
+                        4 Diesel Vans · 842 g
                       </button>
                     </div>
 
@@ -874,6 +859,11 @@ export function OperatingConstraints({ corridor }: { corridor: Corridor }) {
                       />
                     </div>
                   </div>
+                  <p className="rule-wtw-note">
+                    {consolidatedMode === 'consolidated'
+                      ? '1 full electric-cooling truck replaces 4 half-empty diesel vans — 77% less CO₂ per ton carried 1 km (GLEC v3).'
+                      : '4 separate diesel vans emit 4.4× more CO₂ per ton carried 1 km due to split loads and empty return trips.'}
+                  </p>
                 </div>
               </motion.div>
             )}
